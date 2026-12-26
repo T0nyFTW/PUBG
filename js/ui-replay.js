@@ -192,6 +192,7 @@ function applyLoadedMatch(matchObj, isDemo = false) {
 // =========================================================================
 function switchLeftTab(tabName) {
   state.activeTab = tabName;
+  const predictLocked = isPredictTabLocked();
   const tabs = ['api', 'teams', 'layers', 'predict', 'mortar'];
   tabs.forEach((t) => {
     const btn = document.getElementById(`tabBtn-${t}`);
@@ -200,9 +201,15 @@ function switchLeftTab(tabName) {
     panel.classList.toggle('hidden', !isActive);
 
     if (t === 'predict') {
-      btn.className = isActive
-        ? 'py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-extrabold transition flex items-center justify-center gap-1'
-        : 'py-1.5 rounded-lg text-emerald-400 hover:text-emerald-300 hover:bg-pubg-card transition flex items-center justify-center gap-1';
+      if (predictLocked) {
+        btn.className = isActive
+          ? 'py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-pubg-amber font-extrabold transition flex items-center justify-center gap-1'
+          : 'py-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-pubg-card transition flex items-center justify-center gap-1';
+      } else {
+        btn.className = isActive
+          ? 'py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-extrabold transition flex items-center justify-center gap-1'
+          : 'py-1.5 rounded-lg text-emerald-400 hover:text-emerald-300 hover:bg-pubg-card transition flex items-center justify-center gap-1';
+      }
     } else if (t === 'mortar') {
       btn.className = isActive
         ? 'py-1.5 rounded-lg bg-orange-500 text-slate-950 font-extrabold transition'
@@ -214,9 +221,14 @@ function switchLeftTab(tabName) {
     }
   });
 
-  const inPredict = tabName === 'predict';
+  const inPredict = tabName === 'predict' && !predictLocked;
   const inMortar = tabName === 'mortar';
   const inReplay = !inPredict && !inMortar;
+
+  if (tabName === 'predict' && predictLocked) {
+    if (typeof syncPredictLockUI === 'function') syncPredictLockUI();
+    showToast('Zone Prediction is under development and locked in this build.');
+  }
 
   document.getElementById('hudMatchBanner').classList.toggle('hidden', !inReplay);
   document.getElementById('hudTagsControls').classList.toggle('hidden', !inReplay);
