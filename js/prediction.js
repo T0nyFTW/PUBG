@@ -1082,6 +1082,10 @@ function changePredictionMap(mapKey) {
 }
 
 function togglePlaceP1Mode() {
+  if (typeof isPredictTabLocked === 'function' && isPredictTabLocked()) {
+    showToast('Zone Prediction is currently under development.');
+    return;
+  }
   state.prediction.placingP1 = !state.prediction.placingP1;
   updatePlaceP1ButtonUI();
   if (state.prediction.placingP1) {
@@ -1172,6 +1176,10 @@ function updatePredictFooter() {
 }
 
 function runZonePrediction() {
+  if (typeof isPredictTabLocked === 'function' && isPredictTabLocked()) {
+    showToast('Zone Prediction is currently under development.');
+    return;
+  }
   const p1 = state.prediction.p1;
   if (!p1) {
     showToast('Place your Phase 1 circle on the map first!');

@@ -14,6 +14,7 @@ const STORAGE_KEYS = {
 };
 
 const DEFAULT_ADMIN_HASH = '193d3269442288';
+const LOCK_PREDICT_UNDER_DEV = true;
 
 const ASSET_BASE_LOW = 'https://raw.githubusercontent.com/pubg/api-assets/master/Assets/Maps/';
 // High-res (8K) maps in pubg/api-assets are stored via Git LFS, so they must be fetched from media.githubusercontent.com

@@ -77,6 +77,35 @@ function syncAdminUI() {
     if (typeof renderAdminMapCountsStrip === 'function') renderAdminMapCountsStrip();
     renderAdminDbMatchesList();
   }
+
+  syncPredictLockUI();
+  if (state.activeTab === 'predict' && typeof switchLeftTab === 'function') {
+    switchLeftTab('predict');
+  }
+}
+
+function syncPredictLockUI() {
+  const locked = isPredictTabLocked();
+  const devNotice = document.getElementById('predictUnderDevNotice');
+  const inner = document.getElementById('predictWorkspaceInner');
+  const predBtn = document.getElementById('tabBtn-predict');
+
+  if (devNotice) devNotice.classList.toggle('hidden', !locked);
+  if (inner) inner.classList.toggle('hidden', locked);
+
+  if (predBtn) {
+    if (locked) {
+      predBtn.title = 'Zone Prediction — Under Development (Locked)';
+      predBtn.innerHTML = `
+        <svg class="w-3 h-3 text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+        <span>Predict</span>`;
+    } else {
+      predBtn.title = 'Zone Prediction Workspace';
+      predBtn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Predict</span>`;
+    }
+  }
 }
 
 function onAdminButtonClick() {
@@ -203,8 +232,12 @@ function drawRoundedRect(c, x, y, w, h, r) {
   c.closePath();
 }
 
+function isPredictTabLocked() {
+  return Boolean(typeof LOCK_PREDICT_UNDER_DEV !== 'undefined' && LOCK_PREDICT_UNDER_DEV && !state.isAdmin);
+}
+
 function isPredictMode() {
-  return state.activeTab === 'predict';
+  return state.activeTab === 'predict' && !isPredictTabLocked();
 }
 
 function isMortarMode() {

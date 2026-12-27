@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PUBG Zone & Rotation Analysis Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+  <script src="js/tailwind-config.js"></script>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+
+<body class="min-h-screen flex flex-col bg-pubg-dark text-slate-200 select-none">
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header
+    class="w-full bg-pubg-panel/95 border-b border-pubg-border px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 z-30">
+    <!-- Brand & Match Badge -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div
+        class="w-8 h-8 rounded-lg bg-gradient-to-br from-pubg-amber to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/20 shrink-0">
+        <svg class="w-5 h-5 text-slate-950" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="4.5" stroke-dasharray="3 2" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">PUBG ZONE STUDIO</h1>
+          <span id="headerSourceBadge"
+            class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/15 text-pubg-amber border border-amber-500/30">DEMO
+            SCRIM</span>
+        </div>
+        <p id="headerMapSubtitle" class="text-[11px] text-slate-400 font-mono truncate">Erangel (8×8 km) • Ready</p>
+      </div>
+    </div>
+
+    <!-- Map Resolution & Action Toolbar -->
+    <div class="flex items-center flex-wrap gap-1.5 sm:gap-2">
+      <!-- Visible Map Change Menu -->
+      <select id="headerMapSelect" onchange="changeActiveMap(this.value)" title="Switch PUBG Map"
+        class="px-2.5 py-1.5 rounded-xl bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-[11px] font-semibold text-white focus:outline-none focus:border-pubg-amber transition cursor-pointer">
+        <option value="Baltic_Main">Erangel (8×8 km)</option>
+        <option value="Erangel_Main">Erangel Classic (8×8 km)</option>
+        <option value="Desert_Main">Miramar (8×8 km)</option>
+        <option value="Tiger_Main">Taego (8×8 km)</option>
+        <option value="DihorOtok_Main">Vikendi (8×8 km)</option>
+        <option value="Kiki_Main">Deston (8×8 km)</option>
+        <option value="Neon_Main">Rondo (8×8 km)</option>
+        <option value="Savage_Main">Sanhok (4×4 km)</option>
+        <option value="Chimera_Main">Paramo (3×3 km)</option>
+        <option value="Summerland_Main">Karakin (2×2 km)</option>
+        <option value="Heaven_Main">Haven (1×1 km)</option>
+      </select>
+
+      <!-- Map Quality Switcher -->
+      <div class="flex items-center bg-pubg-dark border border-pubg-border rounded-xl p-0.5 text-[11px] font-semibold">
+        <button id="btnQualityLow" onclick="setMapQuality('low')"
+          class="px-2.5 py-1 rounded-lg bg-pubg-amber text-slate-950 transition">HD</button>
+        <button id="btnQualityHigh" onclick="setMapQuality('high')"
+          class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">8K</button>
+      </div>
+
+      <!-- Custom Map Upload -->
+      <input id="customMapUpload" type="file" accept="image/*" class="hidden" onchange="handleCustomMapUpload(event)" />
+      <button onclick="document.getElementById('customMapUpload').click()"
+        class="px-2.5 py-1.5 rounded-xl bg-pubg-card hover:bg-slate-800 border border-pubg-border text-[11px] font-semibold text-slate-200 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+        <span class="hidden sm:inline">Custom Map</span>
+      </button>
+
+      <!-- Export PNG -->
+      <button onclick="exportSnapshotPng()"
+        class="px-2.5 py-1.5 rounded-xl bg-pubg-card hover:bg-slate-800 border border-pubg-border text-[11px] font-semibold text-slate-200 transition">
+        PNG
+      </button>
+
+      <!-- Export CSV -->
+      <button onclick="exportZonesCsv()"
+        class="px-2.5 py-1.5 rounded-xl bg-pubg-card hover:bg-slate-800 border border-pubg-border text-[11px] font-semibold text-pubg-amber transition">
+        CSV
+      </button>
+
+      <!-- Admin Access Button -->
+      <button id="btnAdminAccess" onclick="onAdminButtonClick()" title="Admin Access (Ctrl+Shift+A)"
+        class="px-2 py-1.5 rounded-xl bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-[11px] font-semibold text-slate-400 hover:text-white transition flex items-center gap-1">
+        <svg id="adminLockIcon" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+          stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+        <span id="adminStatusText" class="hidden text-[10px] font-bold">Admin</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN 3-COLUMN WORKSPACE ==================== -->
+  <main class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+
+    <!-- ========== LEFT SIDEBAR (API / TEAMS / LAYERS / PREDICT) ========== -->
+    <aside
+      class="w-full lg:w-80 xl:w-[340px] bg-pubg-panel border-b lg:border-b-0 lg:border-r border-pubg-border flex flex-col shrink-0 max-h-[46vh] lg:max-h-[calc(100vh-57px)]">
+      <!-- Navigation Tabs -->
+      <div
+        class="grid grid-cols-5 gap-1 p-2 bg-pubg-dark/60 border-b border-pubg-border text-[11px] font-bold shrink-0">
+        <button id="tabBtn-api" onclick="switchLeftTab('api')"
+          class="py-1.5 rounded-lg bg-pubg-amber text-slate-950 transition">Matches</button>
+        <button id="tabBtn-teams" onclick="switchLeftTab('teams')"
+          class="py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-pubg-card transition">Teams</button>
+        <button id="tabBtn-layers" onclick="switchLeftTab('layers')"
+          class="py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-pubg-card transition">Layers</button>
+        <button id="tabBtn-predict" onclick="switchLeftTab('predict')" title="Zone Prediction — Under Development (Locked)"
+          class="py-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-pubg-card transition flex items-center justify-center gap-1">
+          <svg class="w-3 h-3 text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <span>Predict</span>
+        </button>
+        <button id="tabBtn-mortar" onclick="switchLeftTab('mortar')"
+          class="py-1.5 rounded-lg text-orange-400 hover:text-orange-300 hover:bg-pubg-card transition">Mortar</button>
+      </div>
+
+      <!-- Scrollable Tab Content Container -->
+      <div class="flex-1 overflow-y-auto p-3 space-y-3">
+
+        <!-- ===== TAB 1: MATCH SEARCH & TELEMETRY LOADER ===== -->
+        <section id="tabPanel-api" class="space-y-3">
+          <!-- API Key Status Card (Admin Only) -->
+          <div id="apiKeyCard" class="hidden p-2.5 rounded-xl bg-pubg-card border border-amber-500/35 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-pubg-amber">PUBG API Key (Admin)</span>
+              <div id="apiKeySavedPill" class="hidden items-center gap-1.5">
+                <span
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-emerald-400">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Connected
+                </span>
+                <button onclick="toggleApiKeyEdit(true)"
+                  class="text-[10px] text-slate-400 hover:text-white underline">Change</button>
+              </div>
+            </div>
+
+            <div id="apiKeyInputBox" class="space-y-1.5">
+              <input id="apiKeyInput" type="password" placeholder="Paste PUBG Developer API Key..."
+                class="w-full px-2.5 py-1.5 rounded-lg bg-pubg-dark border border-pubg-border text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-pubg-amber" />
+              <div class="flex items-center gap-1.5">
+                <button onclick="saveApiKeyFromInput()"
+                  class="flex-1 py-1.5 rounded-lg bg-pubg-amber hover:bg-amber-400 text-slate-950 text-xs font-bold transition">Save
+                  Key</button>
+                <button onclick="toggleApiKeyEdit(false)"
+                  class="px-2.5 py-1.5 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-xs text-slate-300">Cancel</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Platform Shard & Player Search -->
+          <div class="p-2.5 rounded-xl bg-pubg-card border border-pubg-border space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="shardSelect" class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Platform
+                Shard</label>
+              <select id="shardSelect" onchange="onShardChange()"
+                class="px-2 py-1 rounded-lg bg-pubg-dark border border-pubg-border text-xs font-semibold text-white focus:outline-none focus:border-pubg-amber">
+                <option value="steam">steam (PC)</option>
+                <option value="kakao">kakao (PC)</option>
+                <option value="psn">psn (PlayStation)</option>
+                <option value="xbox">xbox (Xbox)</option>
+                <option value="tournament">tournament (Esports)</option>
+              </select>
+            </div>
+
+            <!-- Player Search Input -->
+            <div class="space-y-1.5">
+              <label id="playerSearchLabel" for="playerNameInput"
+                class="block text-[11px] font-semibold text-slate-300">Player Name (Exact Case) or Account ID</label>
+              <div class="flex gap-1.5">
+                <input id="playerNameInput" type="text" placeholder="e.g. TGLTN, Shrimzy..."
+                  onkeydown="if(event.key==='Enter') fetchPlayerMatches()"
+                  class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-pubg-dark border border-pubg-border text-xs text-white placeholder-slate-500 focus:outline-none focus:border-pubg-amber" />
+                <button id="btnSearchPlayer" onclick="fetchPlayerMatches()"
+                  class="px-3 py-1.5 rounded-lg bg-pubg-amber hover:bg-amber-400 text-slate-950 text-xs font-bold transition shrink-0">Search</button>
+              </div>
+            </div>
+
+            <!-- Live Sample Matches Quick Loader -->
+            <button id="btnLoadSamples" onclick="loadSampleMatches()"
+              class="w-full py-1.5 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-[11px] font-semibold text-sky-400 transition flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              Browse Recent Live Sample Matches
+            </button>
+
+            <!-- Inline API Status / Error Readout -->
+            <div id="apiStatusBox" class="hidden text-[11px] px-2.5 py-1.5 rounded-lg border font-medium leading-snug">
+            </div>
+
+            <!-- Recent Matches / Tournaments Results List -->
+            <div id="recentMatchesWrapper" class="hidden space-y-1.5 pt-1">
+              <div
+                class="flex items-center justify-between gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <span id="recentMatchesTitle" class="truncate">Recent Matches</span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button id="btnSyncListedMatches" onclick="syncListedMatchesToDB()" class="hidden px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold normal-case">+ Sync All to DB</button>
+                  <span id="recentMatchesCount" class="font-mono text-pubg-amber">0</span>
+                </div>
+              </div>
+              <div id="recentMatchesList" class="max-h-44 overflow-y-auto space-y-1 pr-0.5"></div>
+            </div>
+          </div>
+
+          <!-- Direct Match ID Loader -->
+          <div class="p-2.5 rounded-xl bg-pubg-card border border-pubg-border space-y-2">
+            <label for="matchIdInput" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400">Direct
+              Match UUID</label>
+            <div class="flex gap-1.5">
+              <input id="matchIdInput" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                onkeydown="if(event.key==='Enter') loadMatchByIdInput()"
+                class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-pubg-dark border border-pubg-border text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-pubg-amber" />
+              <button onclick="loadMatchByIdInput()"
+                class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold transition shrink-0">Load</button>
+            </div>
+          </div>
+
+          <!-- Local Telemetry Upload & Demo Reset -->
+          <div class="grid grid-cols-2 gap-2">
+            <input id="telemetryFileInput" type="file" accept=".json" class="hidden"
+              onchange="handleTelemetryFileUpload(event)" />
+            <button onclick="document.getElementById('telemetryFileInput').click()"
+              class="py-2 px-2 rounded-xl bg-pubg-card hover:bg-slate-800 border border-pubg-border text-[11px] font-semibold text-slate-200 transition">
+              Upload JSON
+            </button>
+            <button onclick="loadDemoMatch()"
+              class="py-2 px-2 rounded-xl bg-pubg-card hover:bg-slate-800 border border-pubg-border text-[11px] font-semibold text-pubg-amber transition">
+              Load Demo Scrim
+            </button>
+          </div>
+        </section>
+
+        <!-- ===== TAB 2: TEAMS & ROTATIONS ===== -->
+        <section id="tabPanel-teams" class="hidden space-y-2.5">
+          <div class="flex items-center gap-1.5">
+            <input id="teamSearchInput" type="text" oninput="renderTeamsList()" placeholder="Filter squad or player..."
+              class="flex-1 px-2.5 py-1.5 rounded-lg bg-pubg-dark border border-pubg-border text-xs text-white placeholder-slate-500 focus:outline-none focus:border-pubg-amber" />
+          </div>
+          <div class="grid grid-cols-4 gap-1 text-[10px] font-bold">
+            <button onclick="selectTeamPreset('all')"
+              class="py-1 rounded-lg bg-pubg-card hover:bg-slate-800 border border-pubg-border text-slate-200">All</button>
+            <button onclick="selectTeamPreset('top4')"
+              class="py-1 rounded-lg bg-pubg-card hover:bg-slate-800 border border-pubg-border text-pubg-amber">Top
+              4</button>
+            <button onclick="selectTeamPreset('top8')"
+              class="py-1 rounded-lg bg-pubg-card hover:bg-slate-800 border border-pubg-border text-sky-400">Top
+              8</button>
+            <button onclick="selectTeamPreset('none')"
+              class="py-1 rounded-lg bg-pubg-card hover:bg-slate-800 border border-pubg-border text-slate-400">Clear</button>
+          </div>
+          <div id="teamsListContainer" class="space-y-1.5"></div>
+        </section>
+
+        <!-- ===== TAB 3: VISUAL LAYERS & TAGS ===== -->
+        <section id="tabPanel-layers" class="hidden space-y-3">
+          <div class="p-3 rounded-xl bg-pubg-card border border-pubg-border space-y-2">
+            <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Zone Layers</h3>
+            <label class="flex items-center justify-between py-1 cursor-pointer">
+              <span class="text-xs text-slate-200">Show All Phases (P1–P8)</span>
+              <input id="layerAllZones" type="checkbox" checked onchange="syncAllZonesToggleUI(this.checked)"
+                class="w-4 h-4 accent-amber-500 rounded" />
+            </label>
+            <label class="flex items-center justify-between py-1 cursor-pointer">
+              <span class="text-xs text-slate-200">Zone Shift Vectors</span>
+              <input id="layerVectors" type="checkbox" checked onchange="requestRender()"
+                class="w-4 h-4 accent-amber-500 rounded" />
+            </label>
+            <label class="flex items-center justify-between py-1 cursor-pointer">
+              <span class="text-xs text-slate-200">Phase Label Pills</span>
+              <input id="layerPhaseLabels" type="checkbox" checked onchange="requestRender()"
+                class="w-4 h-4 accent-amber-500 rounded" />
+            </label>
+            <label class="flex items-center justify-between py-1 cursor-pointer">
+              <span class="text-xs text-slate-200">Live Blue / White Zone</span>
+              <input id="layerLiveZones" type="checkbox" checked onchange="requestRender()"
+                class="w-4 h-4 accent-sky-400 rounded" />
+            </label>
+            <label class="flex items-center justify-between py-1 cursor-pointer">
+              <span class="text-xs text-slate-200">Tactical 1km Grid (A1–H8)</span>
+              <input id="layerGrid" type="checkbox" checked onchange="requestRender()"
+                class="w-4 h-4 accent-amber-500 rounded" />
+            </label>
+          </div>
+
+          <div class="p-3 rounded-xl bg-pubg-card border border-pubg-border space-y-2">
+            <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Squads, Tags & Events</h3>
+            <label class="flex items-center justify-between py-1 cursor-pointer">
+              <span class="text-xs text-slate-200 font-semibold text-pubg-amber">Team & Player Tags</span>
+              <input id="layerTags" type="checkbox" checked onchange="syncTagToggleUI(this.checked)"
+                class="w-4 h-4 accent-amber-500 rounded" />
+            </label>
+            <div class="pt-1 pb-1.5">
+              <span class="block text-[10px] font-bold uppercase text-slate-400 mb-1.5">Tag Display Style</span>
+              <div class="grid grid-cols-3 gap-1 text-[10px] font-bold">
+                <button id="tagStyleBtn-team" onclick="setTagStyle('team')"
+                  class="py-1.5 rounded-lg bg-pubg-amber text-slate-950 transition">Team Pill</button>
+                <button id="tagStyleBtn-players" onclick="setTagStyle('players')"
+                  class="py-1.5 rounded-lg bg-pubg-dark border border-pubg-border text-slate-300 hover:text-white transition">Players</button>
+                <button id="tagStyleBtn-compact" onclick="setTagStyle('compact')"
+                  class="py-1.5 rounded-lg bg-pubg-dark border border-pubg-border text-slate-300 hover:text-white transition">Compact</button>
+              </div>
+            </div>
+            <label class="flex items-center justify-between py-1 cursor-pointer">
+              <span class="text-xs text-slate-200">Rotation Trails</span>
+              <input id="layerTrails" type="checkbox" checked onchange="requestRender()"
+                class="w-4 h-4 accent-amber-500 rounded" />
+            </label>
+            <label class="flex items-center justify-between py-1 cursor-pointer">
+              <span class="text-xs text-slate-200">Airplane Flight Path</span>
+              <input id="layerFlight" type="checkbox" checked onchange="requestRender()"
+                class="w-4 h-4 accent-amber-500 rounded" />
+            </label>
+            <label class="flex items-center justify-between py-1 cursor-pointer">
+              <span class="text-xs text-slate-200">Elimination Markers</span>
+              <input id="layerKills" type="checkbox" onchange="requestRender()"
+                class="w-4 h-4 accent-rose-500 rounded" />
+            </label>
+            <label class="flex items-center justify-between py-1 cursor-pointer">
+              <span class="text-xs text-slate-200">Care Packages</span>
+              <input id="layerAirdrops" type="checkbox" checked onchange="requestRender()"
+                class="w-4 h-4 accent-rose-400 rounded" />
+            </label>
+          </div>
+        </section>
+
+        <!-- ===== TAB 4: ZONE PREDICTION WORKSPACE ===== -->
+        <section id="tabPanel-predict" class="hidden space-y-3">
+          <!-- Public Under-Development Lock Screen -->
+          <div id="predictUnderDevNotice" class="p-4 rounded-2xl bg-pubg-card border border-amber-500/40 text-center space-y-3">
+            <div class="w-10 h-10 mx-auto rounded-full bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-pubg-amber">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
+            </div>
+            <div class="space-y-1">
+              <span class="inline-block px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-[10px] font-mono font-bold uppercase tracking-wider text-pubg-amber">
+                Under Development
+              </span>
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-white pt-1">Zone Prediction Locked</h3>
+              <p class="text-[11px] text-slate-400 leading-relaxed">
+                The Zone Prediction engine is currently under active development and calibration, so it is locked in this public release.
+              </p>
+            </div>
+            <div class="p-2.5 rounded-xl bg-pubg-dark border border-pubg-border text-[10px] text-slate-300 space-y-1 text-left">
+              <div class="font-bold text-emerald-400">Available Right Now:</div>
+              <div>• <span class="text-white font-semibold">Matches / Teams / Layers</span> — Live API replay &amp; 8K maps</div>
+              <div>• <span class="text-white font-semibold">Mortar Lab</span> — Rangefinder, elevation Δh &amp; grid drills</div>
+            </div>
+          </div>
+
+          <div id="predictWorkspaceInner" class="hidden space-y-3">
+          <!-- Workspace Header & Map Picker -->
+          <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">Clean Prediction
+                Canvas</span>
+              <span id="predMapCountBadge"
+                class="text-[10px] font-mono text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full">0 real
+                matches</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-snug">
+              Drop a Phase 1 circle on the empty map, then click <strong>Analyze Zones</strong> to project nested zones
+              (P2–P8) from curated real match telemetry.
+            </p>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <label for="predMapSelect" class="text-[11px] font-semibold text-slate-300">Map</label>
+              <select id="predMapSelect" onchange="changePredictionMap(this.value)"
+                class="flex-1 px-2 py-1 rounded-lg bg-pubg-dark border border-pubg-border text-xs font-semibold text-white focus:outline-none focus:border-emerald-400">
+                <option value="Baltic_Main">Erangel (8×8 km)</option>
+                <option value="Desert_Main">Miramar (8×8 km)</option>
+                <option value="Tiger_Main">Taego (8×8 km)</option>
+                <option value="DihorOtok_Main">Vikendi (8×8 km)</option>
+                <option value="Kiki_Main">Deston (8×8 km)</option>
+                <option value="Neon_Main">Rondo (8×8 km)</option>
+                <option value="Savage_Main">Sanhok (4×4 km)</option>
+                <option value="Chimera_Main">Paramo (3×3 km)</option>
+                <option value="Summerland_Main">Karakin (2×2 km)</option>
+                <option value="Heaven_Main">Haven (1×1 km)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- P1 Placement & Analyze Controls -->
+          <div class="p-2.5 rounded-xl bg-pubg-card border border-pubg-border space-y-2.5">
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="btnPlaceP1" onclick="togglePlaceP1Mode()"
+                class="py-2 px-2.5 rounded-xl bg-pubg-dark hover:bg-slate-800 border border-emerald-500/50 text-xs font-bold text-emerald-400 transition">
+                + Place P1
+              </button>
+              <button id="btnAnalyzeZones" onclick="runZonePrediction()"
+                class="py-2 px-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition shadow-lg shadow-emerald-500/20">
+                Analyze Zones
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+              <button onclick="useLoadedMatchP1()"
+                class="py-1.5 px-2 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-slate-300 font-semibold transition">
+                Use Match P1
+              </button>
+              <button onclick="clearPrediction()"
+                class="py-1.5 px-2 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-rose-400 font-semibold transition">
+                Clear Canvas
+              </button>
+            </div>
+
+            <!-- Settings: Ruleset & Max Phase Depth -->
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">P1 Ruleset</label>
+                <select id="predRulesetSelect" onchange="updatePredictSettings()"
+                  class="w-full px-2 py-1 rounded-lg bg-pubg-dark border border-pubg-border text-[11px] font-semibold text-white">
+                  <option value="esports">Esports / SUPER</option>
+                  <option value="ranked">Ranked</option>
+                  <option value="public">Public</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Predict To</label>
+                <select id="predDepthSelect" onchange="updatePredictSettings()"
+                  class="w-full px-2 py-1 rounded-lg bg-pubg-dark border border-pubg-border text-[11px] font-semibold text-white">
+                  <option value="5">Phase 5</option>
+                  <option value="6" selected>Phase 6</option>
+                  <option value="7">Phase 7</option>
+                  <option value="8">Phase 8</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Prediction Visual Layer Toggles -->
+            <div class="grid grid-cols-3 gap-1 pt-1 text-[10px]">
+              <label
+                class="flex items-center gap-1 bg-pubg-dark/70 border border-pubg-border rounded-lg px-2 py-1 cursor-pointer">
+                <input id="predShowCloud" type="checkbox" onchange="updatePredictSettings()"
+                  class="accent-emerald-400" />
+                <span class="text-slate-300">P2 Cloud</span>
+              </label>
+              <label
+                class="flex items-center gap-1 bg-pubg-dark/70 border border-pubg-border rounded-lg px-2 py-1 cursor-pointer">
+                <input id="predShowPaths" type="checkbox" checked onchange="updatePredictSettings()"
+                  class="accent-amber-400" />
+                <span class="text-slate-300">Top 3</span>
+              </label>
+              <label
+                class="flex items-center gap-1 bg-pubg-dark/70 border border-pubg-border rounded-lg px-2 py-1 cursor-pointer">
+                <input id="predShowHeat" type="checkbox" checked onchange="updatePredictSettings()"
+                  class="accent-rose-400" />
+                <span class="text-slate-300">Heat</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Predicted Shift Branches Card -->
+          <div id="predictionResultsCard"
+            class="hidden p-2.5 rounded-xl bg-pubg-card border border-pubg-border space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Predicted Shift
+                Scenarios</span>
+              <span id="predConfidenceBadge" class="text-[10px] font-mono text-emerald-400 font-bold">--</span>
+            </div>
+            <div id="predictionBranchesList" class="space-y-1.5"></div>
+            <p id="predictionHotspotSummary" class="text-[10px] text-slate-400 pt-1 border-t border-pubg-border"></p>
+          </div>
+
+          <!-- Admin-Only Prediction Match Database Manager -->
+          <div id="adminPredictDbPanel"
+            class="hidden p-2.5 rounded-xl bg-pubg-card border border-amber-500/35 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-pubg-amber">Admin • Prediction DB</span>
+              <span id="predLiveCountBadge" class="text-[10px] font-mono text-emerald-400">0 / 0 selected</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 text-center">
+              <div class="p-1.5 rounded-lg bg-pubg-dark border border-pubg-border">
+                <div id="statAvgPull" class="text-xs font-mono font-bold text-white">--%</div>
+                <div class="text-[9px] text-slate-400 uppercase">Avg Pull</div>
+              </div>
+              <div class="p-1.5 rounded-lg bg-pubg-dark border border-pubg-border">
+                <div id="statHardShift" class="text-xs font-mono font-bold text-rose-400">--%</div>
+                <div class="text-[9px] text-slate-400 uppercase">Hard Shift</div>
+              </div>
+              <div class="p-1.5 rounded-lg bg-pubg-dark border border-pubg-border">
+                <div id="statSamples" class="text-xs font-mono font-bold text-emerald-400">0</div>
+                <div class="text-[9px] text-slate-400 uppercase">Selected</div>
+              </div>
+            </div>
+
+            <!-- Per-Map Stored Match Counts (Click to Switch Map) -->
+            <div id="adminMapCountsStrip" class="flex flex-wrap gap-1"></div>
+
+            <!-- Tournament Auto-Sync & Bulk Ingestion (Admin) -->
+            <div class="p-2 rounded-lg bg-pubg-dark/80 border border-pubg-border space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">Tournament Auto-Sync</span>
+                <button onclick="refreshAdminTournaments()" class="text-[10px] font-semibold text-pubg-amber hover:underline">↻ Refresh List</button>
+              </div>
+              <div class="flex gap-1">
+                <select id="adminTournamentSelect" onchange="onAutoSyncSettingsChange()" class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-pubg-panel border border-pubg-border text-[11px] font-mono text-white focus:outline-none focus:border-sky-400">
+                  <option value="__latest__">All 2026+ Tournaments (Newest)</option>
+                </select>
+                <select id="adminSyncMinYear" onchange="onAutoSyncSettingsChange()" title="Minimum match year" class="px-1.5 py-1 rounded-lg bg-pubg-panel border border-pubg-border text-[10px] font-mono text-pubg-amber focus:outline-none focus:border-pubg-amber">
+                  <option value="2026" selected>2026+ Only</option>
+                  <option value="2025">2025+</option>
+                  <option value="0">All Years</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-1">
+                <select id="adminTournamentDepth" onchange="onAutoSyncSettingsChange()" title="How many matching tournaments to scan" class="px-1.5 py-1 rounded-lg bg-pubg-panel border border-pubg-border text-[10px] font-mono text-sky-300 focus:outline-none focus:border-sky-400">
+                  <option value="5">Scan Latest 5</option>
+                  <option value="20">Scan Latest 20</option>
+                  <option value="40">Scan Latest 40</option>
+                  <option value="80">Scan Latest 80</option>
+                  <option value="9999" selected>Scan All (2026+)</option>
+                </select>
+                <select id="adminSyncPerMapCap" onchange="onAutoSyncSettingsChange()" title="Target max matches per map" class="px-1.5 py-1 rounded-lg bg-pubg-panel border border-pubg-border text-[10px] font-mono text-emerald-300 focus:outline-none focus:border-emerald-400">
+                  <option value="0" selected>All / Map</option>
+                  <option value="15">Target 15 / Map</option>
+                  <option value="30">Target 30 / Map</option>
+                  <option value="60">Target 60 / Map</option>
+                  <option value="100">Target 100 / Map</option>
+                </select>
+              </div>
+              <div class="flex gap-1.5">
+                <button id="btnSyncTournaments" onclick="syncTournamentMatchesToDB({ mode: 'manual' })" class="flex-1 py-1.5 px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-[11px] font-bold text-sky-300 transition">
+                  Sync Tournament
+                </button>
+                <button id="btnStopSync" onclick="stopTournamentSync()" class="hidden px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-[11px] font-bold text-rose-300 transition">
+                  Stop
+                </button>
+              </div>
+              <div class="flex items-center justify-between gap-2 text-[10px]">
+                <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                  <input id="adminAutoSyncChk" type="checkbox" onchange="onAutoSyncSettingsChange()" class="accent-sky-400" />
+                  <span>Auto-add new matches</span>
+                </label>
+                <select id="adminAutoSyncInterval" onchange="onAutoSyncSettingsChange()" class="px-1.5 py-0.5 rounded bg-pubg-panel border border-pubg-border text-[10px] font-mono text-slate-200">
+                  <option value="5">Every 5m</option>
+                  <option value="15" selected>Every 15m</option>
+                  <option value="30">Every 30m</option>
+                  <option value="60">Every 60m</option>
+                </select>
+              </div>
+              <div id="adminTournamentSyncStatus" class="text-[10px] font-mono text-slate-400 leading-snug">
+                Idle • Unlimited DB (IndexedDB)
+              </div>
+            </div>
+
+            <!-- Add Current Match, Bulk UUIDs & Auto-Record Option -->
+            <div class="space-y-1.5">
+              <div class="grid grid-cols-2 gap-1.5">
+                <button onclick="addCurrentMatchToPredictionDB()"
+                  class="py-1.5 px-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-[10px] font-bold text-emerald-300 transition">
+                  + Add Loaded Match
+                </button>
+                <button onclick="toggleBulkUuidBox()"
+                  class="py-1.5 px-2 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-[10px] font-bold text-slate-200 transition">
+                  + Paste Match UUIDs
+                </button>
+              </div>
+              <div id="adminBulkUuidBox" class="hidden p-2 rounded-lg bg-pubg-dark border border-pubg-border space-y-1.5">
+                <textarea id="adminBulkUuidInput" rows="3" placeholder="Paste any number of Match UUIDs (one per line or comma-separated)..." class="w-full px-2 py-1 rounded bg-pubg-panel border border-pubg-border text-[10px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-pubg-amber"></textarea>
+                <div class="flex items-center justify-between gap-1.5">
+                  <select id="adminBulkShardSelect" class="px-2 py-1 rounded bg-pubg-panel border border-pubg-border text-[10px] font-mono text-white">
+                    <option value="tournament">tournament</option>
+                    <option value="steam">steam</option>
+                    <option value="kakao">kakao</option>
+                    <option value="psn">psn</option>
+                    <option value="xbox">xbox</option>
+                  </select>
+                  <button onclick="importMatchesByUuidList()" class="flex-1 py-1 rounded bg-pubg-amber hover:bg-amber-400 text-slate-950 text-[10px] font-extrabold">Ingest All UUIDs</button>
+                </div>
+              </div>
+              <label class="flex items-center justify-between text-[10px] text-slate-300 px-1 select-none" title="Always enabled: real matches loaded while in Admin mode are automatically saved">
+                <span>Auto-add real matches I load <span class="text-emerald-400 font-semibold">(Always On)</span></span>
+                <input id="adminAutoAddChk" type="checkbox" checked disabled
+                  onchange="this.checked = true; state.autoRecordAdminMatches = true;"
+                  class="accent-amber-500 cursor-not-allowed" />
+              </label>
+            </div>
+
+            <!-- Match Selection Checklist -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-1 text-[10px]">
+                <span class="font-bold uppercase tracking-wider text-slate-400">Matches</span>
+                <div class="flex items-center gap-1 font-semibold flex-wrap justify-end">
+                  <button onclick="purgeOldMatchesFromDB()" title="Remove any matches older than 2026 (or undated legacy)"
+                    class="px-1.5 py-0.5 rounded bg-pubg-dark hover:bg-slate-800 border border-amber-500/40 text-pubg-amber">Purge &lt;26</button>
+                  <button onclick="equalizeSelectedAcrossMaps()" title="Select equal match count on every map"
+                    class="px-1.5 py-0.5 rounded bg-pubg-dark hover:bg-slate-800 border border-sky-500/40 text-sky-300">Equalize</button>
+                  <button onclick="selectAllPredictionMatches(true)"
+                    class="px-1.5 py-0.5 rounded bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-emerald-400">All</button>
+                  <button onclick="selectAllPredictionMatches(false)"
+                    class="px-1.5 py-0.5 rounded bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-slate-300">None</button>
+                  <button onclick="clearMapPredictionDB()"
+                    class="px-1.5 py-0.5 rounded bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-rose-400">Clear</button>
+                </div>
+              </div>
+              <input id="adminDbSearchInput" type="text" oninput="state.sync.dbShowLimit = 80; renderAdminDbMatchesList()" placeholder="Filter stored matches..." class="w-full px-2 py-1 rounded-lg bg-pubg-dark border border-pubg-border text-[10px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400" />
+              <div id="adminDbMatchesList" class="max-h-48 overflow-y-auto space-y-1 pr-0.5"></div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1 pt-1 text-[10px] font-semibold">
+              <input id="batchTelemetryInput" type="file" accept=".json" multiple class="hidden"
+                onchange="handleBatchTelemetryUpload(event)" />
+              <button onclick="document.getElementById('batchTelemetryInput').click()"
+                class="py-1.5 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-emerald-400">+
+                Batch JSONs</button>
+              <button onclick="exportZoneModelJson()"
+                class="py-1.5 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-slate-300">Export
+                DB</button>
+              <input id="importModelInput" type="file" accept=".json" class="hidden"
+                onchange="handleImportModelJson(event)" />
+              <button onclick="document.getElementById('importModelInput').click()"
+                class="py-1.5 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-slate-300">Import
+                DB</button>
+            </div>
+
+            <!-- Admin PIN & Lock Controls -->
+            <div class="pt-1.5 border-t border-pubg-border space-y-1.5">
+              <div class="flex items-center justify-between gap-1.5 text-[10px]">
+                <button onclick="toggleChangeAdminPin(true)"
+                  class="px-2 py-1 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-slate-300 font-semibold">Change
+                  Admin PIN</button>
+                <button onclick="lockAdminMode()"
+                  class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold">Lock
+                  Admin</button>
+              </div>
+              <div id="adminChangePinBox" class="hidden flex gap-1">
+                <input id="newAdminPinInput" type="password" placeholder="New PIN (min 4 chars)"
+                  class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-pubg-dark border border-pubg-border text-[11px] font-mono text-white" />
+                <button onclick="saveNewAdminPin()"
+                  class="px-2 py-1 rounded-lg bg-pubg-amber text-slate-950 text-[10px] font-bold">Save</button>
+                <button onclick="toggleChangeAdminPin(false)"
+                  class="px-2 py-1 rounded-lg bg-pubg-dark border border-pubg-border text-slate-400 text-[10px]">✕</button>
+              </div>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <!-- ===== TAB 5: MORTAR CALCULATOR & TRAINING LAB ===== -->
+        <section id="tabPanel-mortar" class="hidden space-y-3">
+          <!-- Interactive Map Rangefinder -->
+          <div class="p-2.5 rounded-xl bg-orange-500/10 border border-orange-500/30 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-orange-400">Mortar
+                Rangefinder</span>
+              <span
+                class="text-[10px] font-mono text-orange-300 bg-orange-500/15 px-2 py-0.5 rounded-full">121–700m</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-snug">
+              Drop your <strong>Mortar (M)</strong> and <strong>Target (T)</strong> on the map to get exact range,
+              azimuth, and terrain elevation offset.
+            </p>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="btnPickMortar" onclick="toggleMortarPickMode('mortar')"
+                class="py-2 px-2 rounded-xl bg-pubg-dark hover:bg-slate-800 border border-orange-500/50 text-xs font-bold text-orange-400 transition">
+                + Set Mortar
+              </button>
+              <button id="btnPickTarget" onclick="toggleMortarPickMode('target')"
+                class="py-2 px-2 rounded-xl bg-pubg-dark hover:bg-slate-800 border border-rose-500/50 text-xs font-bold text-rose-400 transition">
+                + Set Target
+              </button>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                <input id="mortarShowSubgrid" type="checkbox" checked onchange="toggleMortarSubgrid(this.checked)"
+                  class="accent-orange-400" />
+                <span>100m Subgrid</span>
+              </label>
+              <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+                <input id="mortarShowElevOverlay" type="checkbox" onchange="toggleMortarElevOverlay(this.checked)"
+                  class="accent-emerald-400" />
+                <span>Elev Map</span>
+              </label>
+              <button onclick="clearMortarPins()"
+                class="px-2 py-1 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-[11px] font-semibold text-slate-300 transition">
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <!-- Live Calculated Distance & Elevation Card -->
+          <div class="p-2.5 rounded-xl bg-pubg-card border border-pubg-border space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Shot Telemetry</span>
+              <span id="mortarRangeBadge"
+                class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-700/60 text-slate-300">SET
+                PINS</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 text-center">
+              <div class="p-1.5 rounded-lg bg-pubg-dark border border-pubg-border">
+                <div id="mortarDistOut" class="text-sm font-mono font-extrabold text-white">-- m</div>
+                <div class="text-[9px] text-slate-400 uppercase">Flat Dist</div>
+              </div>
+              <div class="p-1.5 rounded-lg bg-pubg-dark border border-pubg-border">
+                <div id="mortarBearingOut" class="text-sm font-mono font-extrabold text-pubg-amber">--°</div>
+                <div class="text-[9px] text-slate-400 uppercase">Azimuth</div>
+              </div>
+              <div class="p-1.5 rounded-lg bg-pubg-dark border border-pubg-border">
+                <div id="mortarFlightOut" class="text-sm font-mono font-extrabold text-sky-400">-- s</div>
+                <div class="text-[9px] text-slate-400 uppercase">~Flight</div>
+              </div>
+            </div>
+
+            <!-- Telemetry Elevation Compensation -->
+            <div class="p-2 rounded-lg bg-pubg-dark/80 border border-pubg-border space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300 cursor-pointer">
+                  <input id="mortarAutoElevChk" type="checkbox" checked onchange="toggleMortarAutoElev(this.checked)" class="accent-emerald-400" />
+                  <span>Auto Telemetry Δh</span>
+                </label>
+                <span id="mortarElevLabel" class="font-mono text-[11px] font-bold text-orange-300">0m (Level)</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5 text-[10px] font-mono">
+                <div class="px-2 py-1 rounded bg-pubg-panel border border-pubg-border flex items-center justify-between">
+                  <span class="text-slate-400">Mortar Z:</span>
+                  <strong id="mortarAltOut" class="text-orange-300">-- m</strong>
+                </div>
+                <div class="px-2 py-1 rounded bg-pubg-panel border border-pubg-border flex items-center justify-between">
+                  <span class="text-slate-400">Target Z:</span>
+                  <strong id="mortarTargetAltOut" class="text-rose-300">-- m</strong>
+                </div>
+              </div>
+              <input id="mortarElevSlider" type="range" min="-150" max="150" step="1" value="0"
+                oninput="onMortarElevChange(this.value)" class="w-full" />
+              <div class="flex items-center justify-between text-[10px] text-slate-400">
+                <span>Downhill (−)</span>
+                <span>Dial w/ Elev: <strong id="mortarDialOut" class="text-emerald-400 font-mono text-xs">--
+                    m</strong></span>
+                <span>Uphill (+)</span>
+              </div>
+              <div id="mortarElevSourceInfo" class="text-[10px] font-mono text-slate-400 leading-snug text-center">
+                Telemetry Z auto-fills from loaded/synced PUBG matches
+              </div>
+            </div>
+
+            <div id="mortarCoordsInfo" class="text-[10px] font-mono text-slate-400 text-center">
+              Place Mortar & Target on the map (or drag pins to adjust)
+            </div>
+          </div>
+
+          <!-- Manual In-Game 100m Grid Square Calculator -->
+          <div class="p-2.5 rounded-xl bg-pubg-card border border-pubg-border space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">In-Game Grid Calculator</span>
+              <span class="text-[10px] font-mono text-slate-400">1 sq = 100m</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="mortarGridX" class="block text-[10px] text-slate-400 mb-1">Horizontal (100m sq)</label>
+                <input id="mortarGridX" type="number" min="0" max="10" step="0.1" value="3"
+                  oninput="calcManualGridMortar()"
+                  class="w-full px-2 py-1 rounded-lg bg-pubg-dark border border-pubg-border text-xs font-mono text-white focus:outline-none focus:border-orange-400" />
+              </div>
+              <div>
+                <label for="mortarGridY" class="block text-[10px] text-slate-400 mb-1">Vertical (100m sq)</label>
+                <input id="mortarGridY" type="number" min="0" max="10" step="0.1" value="4"
+                  oninput="calcManualGridMortar()"
+                  class="w-full px-2 py-1 rounded-lg bg-pubg-dark border border-pubg-border text-xs font-mono text-white focus:outline-none focus:border-orange-400" />
+              </div>
+            </div>
+            <div
+              class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-pubg-dark border border-pubg-border">
+              <span class="text-[11px] text-slate-300">Dial Distance:</span>
+              <span id="mortarManualResult" class="text-xs font-mono font-extrabold text-orange-400">500 m • IN
+                RANGE</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1 text-[10px] font-mono">
+              <button onclick="setGridPreset(1, 1)"
+                class="py-1 rounded bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-slate-300">1×1 Diag
+                (141m)</button>
+              <button onclick="setGridPreset(2, 2)"
+                class="py-1 rounded bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-slate-300">2×2 Diag
+                (283m)</button>
+              <button onclick="setGridPreset(3, 2)"
+                class="py-1 rounded bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-slate-300">3×2
+                (361m)</button>
+              <button onclick="setGridPreset(4, 3)"
+                class="py-1 rounded bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-slate-300">4×3
+                (500m)</button>
+            </div>
+          </div>
+
+          <!-- Interactive Grid Counting Drill -->
+          <div class="p-2.5 rounded-xl bg-pubg-card border border-pubg-border space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Range Estimation Drill</span>
+              <button onclick="startMortarDrill()"
+                class="px-2 py-0.5 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/40 text-[10px] font-bold text-orange-300 transition">
+                New Target Drill
+              </button>
+            </div>
+            <p class="text-[10px] text-slate-400 leading-snug">
+              Start a drill to drop a hidden-range target on the map. Count the 100m subgrid squares and test your
+              estimate!
+            </p>
+            <div id="mortarDrillControls" class="hidden space-y-1.5">
+              <div class="flex gap-1.5">
+                <input id="mortarDrillGuessInput" type="number" min="50" max="900" placeholder="Your estimate (m)..."
+                  onkeydown="if(event.key==='Enter') checkMortarDrill()"
+                  class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-pubg-dark border border-pubg-border text-xs font-mono text-white" />
+                <button onclick="checkMortarDrill()"
+                  class="px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-extrabold transition">Check</button>
+              </div>
+              <div id="mortarDrillFeedback" class="hidden text-[11px] px-2 py-1.5 rounded-lg border font-medium"></div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </aside>
+
+    <!-- ========== CENTER INTERACTIVE MAP CANVAS & BOTTOM CONTROLS ========== -->
+    <section class="flex-1 flex flex-col min-w-0 min-h-[54vh] lg:min-h-0 relative bg-[#070A0E]">
+      <!-- Map Viewport Container -->
+      <div id="canvasContainer" class="flex-1 relative overflow-hidden">
+        <canvas id="mapCanvas" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+
+        <!-- TOP-LEFT FLOATING HUD -->
+        <div class="absolute top-3 left-3 right-14 pointer-events-none flex flex-col items-start gap-2 z-10">
+          <!-- Match Replay Status Pill -->
+          <div id="hudMatchBanner"
+            class="pointer-events-auto flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-pubg-panel/90 backdrop-blur border border-pubg-border shadow-xl text-xs">
+            <span id="hudPhaseBadge" class="font-mono font-extrabold text-pubg-amber">P1</span>
+            <span class="text-slate-600">|</span>
+            <span id="hudClock" class="font-mono font-bold text-white">00:00</span>
+            <span class="text-slate-600">|</span>
+            <span id="hudAlive" class="font-mono text-slate-300">64 Alive • 16 Teams</span>
+            <span class="hidden sm:inline text-slate-600">|</span>
+            <span id="hudCursorGrid" class="hidden sm:inline font-mono text-[11px] text-slate-400">Grid --</span>
+          </div>
+
+          <!-- Quick Interactive Canvas Toggles (Match Replay Only) -->
+          <div id="hudTagsControls" class="pointer-events-auto flex flex-wrap items-center gap-1.5">
+            <button id="hudTagsToggleBtn" onclick="toggleTagsQuick()"
+              class="px-2.5 py-1 rounded-xl bg-pubg-panel/90 hover:bg-pubg-card backdrop-blur border border-amber-500/40 text-[11px] font-semibold text-pubg-amber shadow-lg flex items-center gap-1.5 transition active:scale-95"
+              title="Toggle Team & Player Tags On/Off">
+              <span id="hudTagsDot" class="w-2 h-2 rounded-full bg-pubg-amber"></span>
+              <span id="hudTagsLabel">Tags: ON</span>
+            </button>
+            <button id="hudTagStyleBtn" onclick="cycleTagStyle()"
+              class="px-2.5 py-1 rounded-xl bg-pubg-panel/90 hover:bg-pubg-card backdrop-blur border border-pubg-border text-[11px] font-medium text-slate-300 hover:text-white shadow-lg transition active:scale-95"
+              title="Switch Tag Display Style">
+              Style: Team
+            </button>
+            <button id="hudZonesToggleBtn" onclick="toggleAllZonesQuick()"
+              class="px-2.5 py-1 rounded-xl bg-pubg-panel/90 hover:bg-pubg-card backdrop-blur border border-sky-500/40 text-[11px] font-semibold text-sky-300 shadow-lg flex items-center gap-1.5 transition active:scale-95"
+              title="Switch between Live Blue/White Zone only or All P1–P8 Overview">
+              <span id="hudZonesDot" class="w-2 h-2 rounded-full bg-sky-400"></span>
+              <span id="hudZonesLabel">Zones: All</span>
+            </button>
+          </div>
+
+          <!-- Prediction Workspace Floating Banner (Predict Mode Only) -->
+          <div id="hudPredictBanner"
+            class="hidden pointer-events-auto flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-950/90 backdrop-blur border border-emerald-500/40 shadow-xl text-xs">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="font-bold text-emerald-300">PREDICT WORKSPACE</span>
+            <span class="text-emerald-700">|</span>
+            <span id="hudPredictHint" class="text-slate-200 text-[11px]">Click "+ Place P1" then click anywhere on the
+              map</span>
+          </div>
+
+          <!-- Mortar Workspace Floating Banner (Mortar Mode Only) -->
+          <div id="hudMortarBanner"
+            class="hidden pointer-events-auto flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-orange-950/90 backdrop-blur border border-orange-500/40 shadow-xl text-xs">
+            <span class="w-2 h-2 rounded-full bg-orange-400 animate-pulse"></span>
+            <span class="font-bold text-orange-300">MORTAR LAB</span>
+            <span class="text-orange-700">|</span>
+            <span id="hudMortarHint" class="text-slate-200 text-[11px]">Click "+ Set Mortar" then "+ Set Target" on the
+              map</span>
+            <span class="text-orange-700">|</span>
+            <span id="hudMortarCursorElev" class="font-mono text-[11px] text-emerald-300">Elev: --</span>
+          </div>
+
+          <!-- 8K Map Download Progress Pill -->
+          <div id="hudMapLoadPill"
+            class="hidden pointer-events-auto flex flex-col gap-1 px-3 py-1.5 rounded-xl bg-pubg-panel/95 backdrop-blur border border-amber-500/40 shadow-xl text-[11px] min-w-[230px]">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-pubg-amber animate-ping shrink-0"></span>
+                <span id="hudMapLoadText" class="font-mono font-semibold text-amber-200 truncate">Loading 8K map...</span>
+              </div>
+              <button onclick="cancelActive8kDownload(true)" title="Cancel 8K download & use HD"
+                class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-[10px] font-bold shrink-0 transition">✕</button>
+            </div>
+            <div class="w-full h-1 rounded-full bg-slate-800 overflow-hidden">
+              <div id="hudMapLoadBar" class="h-full bg-pubg-amber transition-all duration-150" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TOP-RIGHT ZOOM & CAMERA CONTROLS -->
+        <div class="absolute top-3 right-3 flex flex-col gap-1.5 z-10">
+          <button onclick="zoomCanvas(1.3)" title="Zoom In"
+            class="w-8 h-8 rounded-xl bg-pubg-panel/90 hover:bg-pubg-card border border-pubg-border text-white font-bold shadow-lg flex items-center justify-center transition">+</button>
+          <button onclick="zoomCanvas(0.75)" title="Zoom Out"
+            class="w-8 h-8 rounded-xl bg-pubg-panel/90 hover:bg-pubg-card border border-pubg-border text-white font-bold shadow-lg flex items-center justify-center transition">−</button>
+          <button onclick="resetCamera()" title="Reset Full Map View"
+            class="w-8 h-8 rounded-xl bg-pubg-panel/90 hover:bg-pubg-card border border-pubg-border text-slate-300 hover:text-white text-[10px] font-mono font-bold shadow-lg flex items-center justify-center transition">1:1</button>
+          <button onclick="zoomToActiveZone()" title="Zoom to Active Circle"
+            class="w-8 h-8 rounded-xl bg-pubg-panel/90 hover:bg-pubg-card border border-amber-500/40 text-pubg-amber shadow-lg flex items-center justify-center transition">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="7" />
+              <circle cx="12" cy="12" r="2" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- LOADING OVERLAY -->
+        <div id="loadingOverlay"
+          class="hidden absolute inset-0 bg-pubg-dark/75 backdrop-blur-sm z-20 flex flex-col items-center justify-center gap-3">
+          <div class="w-10 h-10 rounded-full border-4 border-pubg-amber/20 border-t-pubg-amber animate-spin"></div>
+          <p id="loadingText" class="text-xs font-mono font-semibold text-pubg-amber">Fetching PUBG telemetry...</p>
+        </div>
+
+        <!-- TOAST NOTIFICATION -->
+        <div id="toastNotification"
+          class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl bg-pubg-panel/95 border border-pubg-amber/50 text-xs font-semibold text-white shadow-2xl z-30 max-w-[90%] text-center">
+        </div>
+      </div>
+
+      <!-- ===== BOTTOM BAR A: MATCH REPLAY TIMELINE ===== -->
+      <div id="replayControlBar"
+        class="bg-pubg-panel border-t border-pubg-border px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-2.5 shrink-0">
+        <div class="flex items-center gap-1.5">
+          <button onclick="stepPhase(-1)" title="Previous Phase"
+            class="w-8 h-8 rounded-lg bg-pubg-card hover:bg-slate-800 border border-pubg-border text-slate-300 flex items-center justify-center text-xs font-bold transition">⏮</button>
+          <button id="btnPlayPause" onclick="togglePlay()"
+            class="px-3.5 h-8 rounded-lg bg-pubg-amber hover:bg-amber-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 transition shadow-md shadow-amber-500/20">
+            <span id="playIcon">▶</span>
+            <span id="playLabel">Play</span>
+          </button>
+          <button onclick="stepPhase(1)" title="Next Phase"
+            class="w-8 h-8 rounded-lg bg-pubg-card hover:bg-slate-800 border border-pubg-border text-slate-300 flex items-center justify-center text-xs font-bold transition">⏭</button>
+        </div>
+
+        <!-- Timeline Slider -->
+        <div class="flex-1 min-w-[160px] flex items-center gap-2">
+          <span id="timeCurrentLabel" class="text-[11px] font-mono text-slate-300 w-10 text-right">00:00</span>
+          <input id="timelineSlider" type="range" min="0" max="1800" value="0" step="1"
+            oninput="onScrubTimeline(this.value)" class="flex-1" />
+          <span id="timeTotalLabel" class="text-[11px] font-mono text-slate-400 w-10">30:00</span>
+        </div>
+
+        <!-- Speed Selector -->
+        <div
+          class="flex items-center bg-pubg-dark border border-pubg-border rounded-lg p-0.5 text-[10px] font-mono font-bold">
+          <button onclick="setPlaySpeed(5)" id="spdBtn-5"
+            class="px-2 py-1 rounded text-slate-400 hover:text-white">5×</button>
+          <button onclick="setPlaySpeed(15)" id="spdBtn-15"
+            class="px-2 py-1 rounded bg-pubg-amber text-slate-950">15×</button>
+          <button onclick="setPlaySpeed(35)" id="spdBtn-35"
+            class="px-2 py-1 rounded text-slate-400 hover:text-white">35×</button>
+          <button onclick="setPlaySpeed(60)" id="spdBtn-60"
+            class="px-2 py-1 rounded text-slate-400 hover:text-white">60×</button>
+        </div>
+      </div>
+
+      <!-- ===== BOTTOM BAR B: PREDICTION CONTROLS (PREDICT MODE ONLY) ===== -->
+      <div id="predictControlBar"
+        class="hidden bg-pubg-panel border-t border-emerald-500/30 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <button onclick="togglePlaceP1Mode()"
+            class="px-3 py-1.5 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-emerald-500/50 text-xs font-bold text-emerald-400 transition">Place
+            P1</button>
+          <button onclick="runZonePrediction()"
+            class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition">Analyze</button>
+          <button onclick="clearPrediction()"
+            class="px-2.5 py-1.5 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-xs font-semibold text-rose-400 transition">Clear</button>
+        </div>
+        <div id="predictFooterStatus" class="text-[11px] font-mono text-slate-300">
+          No P1 placed • Drag P1 center dot to adjust
+        </div>
+      </div>
+
+      <!-- ===== BOTTOM BAR C: MORTAR CONTROLS (MORTAR MODE ONLY) ===== -->
+      <div id="mortarControlBar"
+        class="hidden bg-pubg-panel border-t border-orange-500/30 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <button onclick="toggleMortarPickMode('mortar')"
+            class="px-3 py-1.5 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-orange-500/50 text-xs font-bold text-orange-400 transition">Set
+            Mortar</button>
+          <button onclick="toggleMortarPickMode('target')"
+            class="px-3 py-1.5 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-rose-500/50 text-xs font-bold text-rose-400 transition">Set
+            Target</button>
+          <button onclick="startMortarDrill()"
+            class="px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-extrabold transition">Drill</button>
+          <button onclick="clearMortarPins()"
+            class="px-2.5 py-1.5 rounded-lg bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-xs font-semibold text-slate-300 transition">Clear</button>
+        </div>
+        <div id="mortarFooterStatus" class="text-[11px] font-mono text-slate-300">
+          Place Mortar & Target • Drag pins to fine-tune
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== RIGHT SIDEBAR: ZONE SHIFT TELEMETRY BREAKDOWN ========== -->
+    <aside
+      class="w-full lg:w-72 xl:w-80 bg-pubg-panel border-t lg:border-t-0 lg:border-l border-pubg-border flex flex-col shrink-0 max-h-[38vh] lg:max-h-[calc(100vh-57px)]">
+      <div class="p-3 border-b border-pubg-border flex items-center justify-between shrink-0">
+        <div>
+          <h2 id="rightPanelTitle" class="text-xs font-extrabold uppercase tracking-wider text-white">Zone Shift
+            Telemetry</h2>
+          <p id="rightPanelSubtitle" class="text-[10px] text-slate-400">Click any phase to jump & zoom</p>
+        </div>
+        <span id="phaseCountBadge"
+          class="px-2 py-0.5 rounded-full bg-pubg-dark border border-pubg-border text-[10px] font-mono text-pubg-amber font-bold">0
+          Phases</span>
+      </div>
+
+      <!-- Summary Metric Strip -->
+      <div id="zoneSummaryStrip"
+        class="grid grid-cols-3 gap-1.5 p-2.5 border-b border-pubg-border bg-pubg-dark/40 shrink-0 text-center">
+        <div class="p-1.5 rounded-lg bg-pubg-card border border-pubg-border">
+          <div id="sumHardShifts" class="text-xs font-mono font-bold text-rose-400">0</div>
+          <div class="text-[9px] text-slate-400 uppercase">Hard Shifts</div>
+        </div>
+        <div class="p-1.5 rounded-lg bg-pubg-card border border-pubg-border">
+          <div id="sumTotalDrift" class="text-xs font-mono font-bold text-pubg-amber">0m</div>
+          <div class="text-[9px] text-slate-400 uppercase">Total Shift</div>
+        </div>
+        <div class="p-1.5 rounded-lg bg-pubg-card border border-pubg-border">
+          <div id="sumEndGrid" class="text-xs font-mono font-bold text-emerald-400">--</div>
+          <div class="text-[9px] text-slate-400 uppercase">End Grid</div>
+        </div>
+      </div>
+
+      <!-- Phase List Container -->
+      <div id="phaseCardsContainer" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
+    </aside>
+  </main>
+
+  <!-- ==================== ADMIN ACCESS MODAL ==================== -->
+  <div id="adminAuthModal"
+    class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xs rounded-2xl bg-pubg-panel border border-pubg-border shadow-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-extrabold uppercase tracking-wider text-pubg-amber flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          Admin Access
+        </h3>
+        <button onclick="closeAdminModal()" class="text-slate-400 hover:text-white text-sm font-bold px-1">✕</button>
+      </div>
+      <p class="text-[11px] text-slate-400 leading-snug">
+        Enter the admin passcode to manage the PUBG API key and select matches for the prediction database.
+      </p>
+      <input id="adminPasscodeInput" type="password" placeholder="Enter admin passcode..."
+        onkeydown="if(event.key==='Enter') submitAdminLogin(); if(event.key==='Escape') closeAdminModal();"
+        class="w-full px-3 py-2 rounded-xl bg-pubg-dark border border-pubg-border text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-pubg-amber" />
+      <div id="adminAuthError" class="hidden text-[11px] text-rose-400 font-medium"></div>
+      <div class="flex items-center gap-2">
+        <button onclick="submitAdminLogin()"
+          class="flex-1 py-2 rounded-xl bg-pubg-amber hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition">Unlock</button>
+        <button onclick="closeAdminModal()"
+          class="px-3 py-2 rounded-xl bg-pubg-dark hover:bg-slate-800 border border-pubg-border text-xs font-semibold text-slate-300">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== APPLICATION SCRIPTS ==================== -->
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/map-assets.js"></script>
+  <script src="js/pubg-api.js"></script>
+  <script src="js/ui-replay.js"></script>
+  <script src="js/prediction.js"></script>
+  <script src="js/mortar.js"></script>
+  <script src="js/canvas-renderer.js"></script>
+</body>
+
+</html>
