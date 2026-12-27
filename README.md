@@ -44,8 +44,7 @@ flowchart LR
 
 ```text
 PUBG/
-├── index.html                              # Root entry redirect (GitHub Pages / HTTP server support)
-├── Pubg_zone_rotation_analysis_studio.html # Main studio SPA markup & modal templates
+├── index.html                              # Main studio SPA markup & modal templates
 ├── css/
 │   └── styles.css                          # Dark theme base styles, custom range sliders, scrollbars
 ├── js/
@@ -98,7 +97,7 @@ PUBG/
 ### 1. Run Locally
 Because the project uses standard classic `<script src="js/...">` tags (no ES modules or build tools required), you can launch it in either way:
 
-- **Direct Browser Open**: Double-click `Pubg_zone_rotation_analysis_studio.html` in Chrome, Edge, or Firefox.
+- **Direct Browser Open**: Double-click `index.html` in Chrome, Edge, or Firefox.
 - **Local Static Server** *(recommended for self-hosted `assets/tiles/` streaming & clean origin storage)*:
   ```bash
   # Python 3
@@ -107,7 +106,7 @@ Because the project uses standard classic `<script src="js/...">` tags (no ES mo
   # or Node.js
   npx serve .
   ```
-  Then open `http://localhost:8080/` (or `http://localhost:8080/Pubg_zone_rotation_analysis_studio.html`).
+  Then open `http://localhost:8080/`.
 
 ### 2. Optional Self-Hosted Network Tile Streaming
 If hosting over HTTP/HTTPS, you can place pre-sliced `8×8` WebP tiles (`0_0.webp` through `7_7.webp`) plus a `manifest.json`:
