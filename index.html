@@ -242,6 +242,27 @@
               Load Demo Scrim
             </button>
           </div>
+
+          <!-- Suggestions Box -->
+          <div class="p-2.5 rounded-xl bg-pubg-card border border-pubg-border space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Suggestions</span>
+              <span class="text-[10px] font-mono text-slate-500">Feedback</span>
+            </div>
+            <input id="suggestionNameInput" type="text" maxlength="80" placeholder="Your name or IGN..."
+              onkeydown="if(event.key==='Enter') document.getElementById('suggestionMessageInput').focus()"
+              class="w-full px-2.5 py-1.5 rounded-lg bg-pubg-dark border border-pubg-border text-xs text-white placeholder-slate-500 focus:outline-none focus:border-pubg-amber" />
+            <textarea id="suggestionMessageInput" rows="3" maxlength="1500"
+              placeholder="Share a suggestion, bug report, or feature idea..."
+              class="w-full px-2.5 py-1.5 rounded-lg bg-pubg-dark border border-pubg-border text-xs text-white placeholder-slate-500 focus:outline-none focus:border-pubg-amber resize-y"></textarea>
+            <button id="btnSubmitSuggestion" onclick="submitSuggestion()"
+              class="w-full py-1.5 rounded-lg bg-pubg-amber hover:bg-amber-400 text-slate-950 text-xs font-bold transition disabled:opacity-50 disabled:cursor-not-allowed">
+              Send Suggestion
+            </button>
+            <div id="suggestionStatusBox"
+              class="hidden text-[11px] px-2.5 py-1.5 rounded-lg border font-medium leading-snug">
+            </div>
+          </div>
         </section>
 
         <!-- ===== TAB 2: TEAMS & ROTATIONS ===== -->

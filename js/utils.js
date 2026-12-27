@@ -338,8 +338,9 @@ function onShardChange(silent = false) {
   if (!silent) setApiStatus('', 'hidden');
 }
 
-function setApiStatus(msg, type = 'info') {
-  const box = document.getElementById('apiStatusBox');
+function renderInlineStatus(boxId, msg, type = 'info') {
+  const box = document.getElementById(boxId);
+  if (!box) return;
   if (type === 'hidden' || !msg) {
     box.classList.add('hidden');
     return;
@@ -352,5 +353,64 @@ function setApiStatus(msg, type = 'info') {
   };
   box.className = `text-[11px] px-2.5 py-1.5 rounded-lg border font-medium leading-snug ${styles[type] || styles.info}`;
   box.textContent = msg;
+}
+
+function setApiStatus(msg, type = 'info') {
+  renderInlineStatus('apiStatusBox', msg, type);
+}
+
+function setSuggestionStatus(msg, type = 'info') {
+  renderInlineStatus('suggestionStatusBox', msg, type);
+}
+
+async function submitSuggestion() {
+  const nameEl = document.getElementById('suggestionNameInput');
+  const msgEl = document.getElementById('suggestionMessageInput');
+  const btn = document.getElementById('btnSubmitSuggestion');
+  const name = (nameEl?.value || '').trim();
+  const message = (msgEl?.value || '').trim();
+
+  if (!name) {
+    setSuggestionStatus('Please enter your name.', 'error');
+    nameEl?.focus();
+    return;
+  }
+  if (message.length < 3) {
+    setSuggestionStatus('Please enter a suggestion message (at least 3 characters).', 'error');
+    msgEl?.focus();
+    return;
+  }
+  if (window.location?.protocol === 'file:') {
+    setSuggestionStatus('Suggestions require the hosted Vercel site (cannot POST from file://).', 'error');
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
+  }
+  setSuggestionStatus('Sending suggestion...', 'info');
+
+  try {
+    const resp = await fetch('/api/suggestions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, message })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data?.ok === false) {
+      throw new Error(data?.error || `HTTP ${resp.status}`);
+    }
+    if (msgEl) msgEl.value = '';
+    setSuggestionStatus('Suggestion sent to the sheet! Thank you.', 'success');
+    if (typeof showToast === 'function') showToast('Suggestion sent! Thank you.');
+  } catch (err) {
+    setSuggestionStatus(err?.message || 'Failed to send suggestion.', 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Send Suggestion';
+    }
+  }
 }
 
