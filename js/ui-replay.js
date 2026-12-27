@@ -191,8 +191,11 @@ function applyLoadedMatch(matchObj, isDemo = false) {
 // 9. UI TABS, TEAM FILTERS, TAG TOGGLES & PHASE CARDS
 // =========================================================================
 function switchLeftTab(tabName) {
-  state.activeTab = tabName;
   const predictLocked = isPredictTabLocked();
+  if (tabName === 'predict' && predictLocked) {
+    tabName = 'api';
+  }
+  state.activeTab = tabName;
   const tabs = ['api', 'teams', 'layers', 'predict', 'mortar'];
   tabs.forEach((t) => {
     const btn = document.getElementById(`tabBtn-${t}`);
@@ -202,9 +205,7 @@ function switchLeftTab(tabName) {
 
     if (t === 'predict') {
       if (predictLocked) {
-        btn.className = isActive
-          ? 'py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-pubg-amber font-extrabold transition flex items-center justify-center gap-1'
-          : 'py-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-pubg-card transition flex items-center justify-center gap-1';
+        btn.className = 'hidden py-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-pubg-card transition flex items-center justify-center gap-1';
       } else {
         btn.className = isActive
           ? 'py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-extrabold transition flex items-center justify-center gap-1'

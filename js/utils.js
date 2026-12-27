@@ -80,7 +80,7 @@ function syncAdminUI() {
 
   syncPredictLockUI();
   if (state.activeTab === 'predict' && typeof switchLeftTab === 'function') {
-    switchLeftTab('predict');
+    switchLeftTab(isPredictTabLocked() ? 'api' : 'predict');
   }
 }
 
@@ -89,11 +89,17 @@ function syncPredictLockUI() {
   const devNotice = document.getElementById('predictUnderDevNotice');
   const inner = document.getElementById('predictWorkspaceInner');
   const predBtn = document.getElementById('tabBtn-predict');
+  const tabsBar = document.getElementById('leftSidebarTabs');
 
   if (devNotice) devNotice.classList.toggle('hidden', !locked);
   if (inner) inner.classList.toggle('hidden', locked);
+  if (tabsBar) {
+    tabsBar.classList.toggle('grid-cols-4', locked);
+    tabsBar.classList.toggle('grid-cols-5', !locked);
+  }
 
   if (predBtn) {
+    predBtn.classList.toggle('hidden', locked);
     if (locked) {
       predBtn.title = 'Zone Prediction — Under Development (Locked)';
       predBtn.innerHTML = `
