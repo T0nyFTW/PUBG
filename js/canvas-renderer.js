@@ -901,6 +901,62 @@ function drawPredictionWorkspace(rect) {
         });
       });
     }
+
+    // 2D. Highlighted Historical Match Overlay (Exact P1-matched match circles & shifts)
+    if (pred.selectedMatchId && Array.isArray(res.matchedMatches)) {
+      const matched = res.matchedMatches.find((m) => m.id === pred.selectedMatchId);
+      if (matched && Array.isArray(matched.phases) && matched.phases.length) {
+        const histColor = '#E879F9';
+        matched.phases.forEach((ph, idx) => {
+          const cur = mapToScreen(ph.nx, ph.ny, rect);
+          const r = ph.nr * rect.size;
+
+          if (idx > 0) {
+            const prev = mapToScreen(matched.phases[idx - 1].nx, matched.phases[idx - 1].ny, rect);
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(cur.x, cur.y);
+            ctx.strokeStyle = histColor;
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+
+            ctx.fillStyle = histColor;
+            ctx.beginPath();
+            ctx.arc(cur.x, cur.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.beginPath();
+          ctx.arc(cur.x, cur.y, r, 0, Math.PI * 2);
+          ctx.strokeStyle = idx === 0 ? 'rgba(232, 121, 249, 0.7)' : histColor;
+          ctx.lineWidth = idx === 0 ? 1.8 : 1.6;
+          if (idx === 0) ctx.setLineDash([6, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          if (idx === 0 || idx === 1 || idx === matched.phases.length - 1) {
+            const tag = idx === matched.phases.length - 1
+              ? `Hist P${ph.phase} • ${ph.grid}`
+              : `Hist P${ph.phase}`;
+            ctx.font = '700 9.5px "JetBrains Mono", monospace';
+            const tw = ctx.measureText(tag).width + 10;
+            const th = 16;
+            const lx = cur.x - tw / 2;
+            const ly = cur.y + r + 4;
+            ctx.fillStyle = 'rgba(9, 12, 18, 0.92)';
+            drawRoundedRect(ctx, lx, ly, tw, th, 4);
+            ctx.fill();
+            ctx.strokeStyle = histColor;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.fillStyle = histColor;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(tag, cur.x, ly + th / 2);
+          }
+        });
+      }
+    }
   }
 
   // 3. Draggable P1 Center Handle

@@ -1041,7 +1041,17 @@ function buildMatchTrajectory(rec) {
     maxPhase = cur.phase;
   }
   if (!Object.keys(steps).length) return null;
-  return { id: rec.id, p1, byPhase, steps, maxPhase };
+  return {
+    id: rec.id,
+    label: rec.label || rec.id,
+    sourceTag: rec.sourceTag || 'LIVE',
+    matchDate: rec.matchDate || '',
+    p1,
+    sorted,
+    byPhase,
+    steps,
+    maxPhase
+  };
 }
 
 function computeMapModelStats(mapKey) {
@@ -1120,6 +1130,8 @@ function changePredictionMap(mapKey) {
   state.prediction.mapKey = mapKey;
   state.prediction.p1 = null;
   state.prediction.results = null;
+  state.prediction.selectedBranch = 0;
+  state.prediction.selectedMatchId = null;
   state.prediction.placingP1 = false;
   syncMapSelectUI(mapKey);
   updatePlaceP1ButtonUI();
@@ -1181,6 +1193,8 @@ function useLoadedMatchP1() {
 function clearPrediction() {
   state.prediction.p1 = null;
   state.prediction.results = null;
+  state.prediction.selectedBranch = 0;
+  state.prediction.selectedMatchId = null;
   state.prediction.placingP1 = false;
   state.prediction.selectedBranch = 0;
   updatePlaceP1ButtonUI();
@@ -1594,10 +1608,75 @@ function runZonePrediction() {
     color: topPaths[0]?.color || '#F43F5E'
   }));
 
+/**
+ * Builds detailed historical match cards (sorted by closest P1 circle placement)
+ * including each match's exact observed circles and phase-by-phase shifts.
+ */
+function buildMatchedHistoryEntries(sim, p1, mapInfo, limit = 10) {
+  const closeThreshold = Math.max(0.09, p1.nr * 0.45);
+  const byClosestP1 = sim.weighted.slice().sort((a, b) => a.d1 - b.d1).slice(0, limit);
+
+  return byClosestP1.map((item) => {
+    const { traj, d1 } = item;
+    const p1DistMeters = Math.round((d1 * mapInfo.sizeCm) / 100);
+    const similarityPct = Math.round(Math.exp(-0.5 * (d1 / Math.max(0.03, sim.sigma)) ** 2) * 100);
+    const phases = traj.sorted.map((ph, idx) => {
+      if (idx === 0) {
+        return {
+          phase: ph.phase,
+          nx: ph.nx,
+          ny: ph.ny,
+          nr: ph.nr,
+          radiusMeters: Math.round((ph.nr * mapInfo.sizeCm) / 100),
+          grid: getGridSquare(ph.nx, ph.ny, mapInfo),
+          shiftMeters: 0,
+          shiftRatio: 0,
+          bearing: { deg: 0, dir: '—' }
+        };
+      }
+      const prev = traj.sorted[idx - 1];
+      const dx = ph.nx - prev.nx;
+      const dy = ph.ny - prev.ny;
+      const dist = Math.hypot(dx, dy);
+      const maxShift = Math.max(0.0001, prev.nr - ph.nr);
+      return {
+        phase: ph.phase,
+        nx: ph.nx,
+        ny: ph.ny,
+        nr: ph.nr,
+        radiusMeters: Math.round((ph.nr * mapInfo.sizeCm) / 100),
+        grid: getGridSquare(ph.nx, ph.ny, mapInfo),
+        shiftMeters: Math.round((dist * mapInfo.sizeCm) / 100),
+        shiftRatio: Math.min(100, Math.round((dist / maxShift) * 100)),
+        bearing: dist > 0.0002 ? getCompassBearing(dx, dy) : { deg: 0, dir: 'Hold' }
+      };
+    });
+
+    const p2 = phases[1] || phases[0];
+    const last = phases[phases.length - 1];
+    return {
+      id: traj.id,
+      label: traj.label,
+      sourceTag: traj.sourceTag,
+      matchDate: traj.matchDate,
+      p1DistMeters,
+      isClose: d1 <= closeThreshold,
+      similarityPct,
+      p1Grid: phases[0]?.grid || '--',
+      p2Summary: p2 ? `P2 ${p2.grid} (${p2.shiftMeters}m ${p2.bearing.dir})` : '--',
+      endSummary: last ? `P${last.phase} ${last.grid}` : '--',
+      phases
+    };
+  });
+}
+
+  const matchedMatches = buildMatchedHistoryEntries(sim, p1, mapInfo, 10);
+
   state.prediction.results = {
     cloudCircles,
     topPaths,
     hotspots,
+    matchedMatches,
     modelStats: model,
     matchSummary: {
       closeCount: sim.closeCount,
@@ -1607,6 +1686,7 @@ function runZonePrediction() {
     maxDepth
   };
   state.prediction.selectedBranch = 0;
+  state.prediction.selectedMatchId = null;
   state.prediction.isAnimating = true;
   state.prediction.animStartTs = performance.now();
   state.prediction.animProgress = 0;
@@ -1620,6 +1700,14 @@ function runZonePrediction() {
 
 function selectPredictionBranch(rank) {
   state.prediction.selectedBranch = state.prediction.selectedBranch === rank ? 0 : rank;
+  state.prediction.selectedMatchId = null;
+  renderPredictionResultsCard();
+  renderPredictionRightPanel();
+  requestRender();
+}
+
+function selectMatchedHistoryMatch(matchId) {
+  state.prediction.selectedMatchId = state.prediction.selectedMatchId === matchId ? null : matchId;
   renderPredictionResultsCard();
   renderPredictionRightPanel();
   requestRender();
@@ -1676,18 +1764,62 @@ function renderPredictionResultsCard() {
   const nearestText = res.matchSummary ? ` • Nearest P1: ${res.matchSummary.nearestMeters}m` : '';
   document.getElementById('predictionHotspotSummary').innerHTML =
     `Top Endgame Anchor: <strong class="text-emerald-400">Grid ${primaryEnd?.grid || '--'}</strong>${nearestText} • Click scenario to isolate`;
+
+  // Render matching historical P1 matches list
+  const histSection = document.getElementById('matchedMatchesSection');
+  const histBadge = document.getElementById('matchedMatchesCountBadge');
+  const histList = document.getElementById('matchedMatchesList');
+  const matched = res.matchedMatches || [];
+  if (histSection && histList && histBadge) {
+    if (!matched.length) {
+      histSection.classList.add('hidden');
+    } else {
+      histSection.classList.remove('hidden');
+      const closeItems = matched.filter((m) => m.isClose);
+      histBadge.textContent = closeItems.length
+        ? `${closeItems.length} exact/close`
+        : `Top ${matched.length} closest`;
+
+      const activeId = state.prediction.selectedMatchId;
+      histList.innerHTML = matched.map((m) => {
+        const isActive = activeId === m.id;
+        const distBadge = m.p1DistMeters <= 150
+          ? `Exact (${m.p1DistMeters}m)`
+          : `Δ ${m.p1DistMeters}m`;
+        return `
+          <button data-match-id="${escapeHtml(m.id)}" onclick="selectMatchedHistoryMatch(this.dataset.matchId)"
+            class="w-full text-left p-2 rounded-xl bg-pubg-dark/80 border transition space-y-1 ${isActive
+              ? 'border-fuchsia-400 ring-1 ring-fuchsia-400/50 bg-fuchsia-950/20'
+              : 'border-pubg-border hover:border-fuchsia-500/50'
+            }">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="text-[11px] font-semibold text-white truncate" title="${escapeHtml(m.label)}">
+                ${escapeHtml(m.label)}
+              </span>
+              <span class="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded ${m.isClose
+                ? 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/35'
+                : 'bg-slate-800 text-slate-300'
+              }">${distBadge}</span>
+            </div>
+            <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 gap-1">
+              <span class="truncate">P1 ${m.p1Grid} → ${escapeHtml(m.p2Summary)}</span>
+              <span class="shrink-0 text-fuchsia-300">${escapeHtml(m.endSummary)}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+  }
 }
 
 function renderPredictionRightPanel() {
   const container = document.getElementById('phaseCardsContainer');
   const res = state.prediction.results;
   const stats = computeMapModelStats(state.prediction.mapKey);
-  document.getElementById('rightPanelTitle').textContent = 'Predicted Zone Sequence';
-  document.getElementById('rightPanelSubtitle').textContent = res?.matchSummary
-    ? `P1-matched from ${res.matchSummary.closeCount} close / ${stats.selectedCount} real matches`
-    : 'Projected from selected real matches';
 
   if (!res) {
+    document.getElementById('rightPanelTitle').textContent = 'Predicted Zone Sequence';
+    document.getElementById('rightPanelSubtitle').textContent = 'Projected from selected real matches';
     document.getElementById('phaseCountBadge').textContent = stats.selectedCount ? 'Ready' : 'No Real Data';
     document.getElementById('zoneSummaryStrip').classList.add('hidden');
     container.innerHTML = stats.selectedCount ? `
@@ -1710,6 +1842,48 @@ function renderPredictionRightPanel() {
     `;
     return;
   }
+
+  // If a matched historical match is selected, show its actual zone shifts in the right panel
+  const matched = state.prediction.selectedMatchId && Array.isArray(res.matchedMatches)
+    ? res.matchedMatches.find((m) => m.id === state.prediction.selectedMatchId)
+    : null;
+  if (matched) {
+    document.getElementById('rightPanelTitle').textContent = 'Matched Historical Shifts';
+    document.getElementById('rightPanelSubtitle').textContent = `${matched.label} (P1 Δ ${matched.p1DistMeters}m)`;
+    document.getElementById('phaseCountBadge').textContent = `${matched.similarityPct}% Match`;
+    document.getElementById('zoneSummaryStrip').classList.remove('hidden');
+
+    const hardShifts = matched.phases.filter((p) => p.shiftRatio > 70).length;
+    const totalDrift = matched.phases.reduce((a, p) => a + p.shiftMeters, 0);
+    const endGrid = matched.phases[matched.phases.length - 1]?.grid || '--';
+    document.getElementById('sumHardShifts').textContent = hardShifts;
+    document.getElementById('sumTotalDrift').textContent = `${totalDrift}m`;
+    document.getElementById('sumEndGrid').textContent = endGrid;
+
+    container.innerHTML = `
+      <button onclick="selectMatchedHistoryMatch(state.prediction.selectedMatchId)"
+        class="w-full py-1.5 px-2.5 rounded-lg bg-fuchsia-500/15 hover:bg-fuchsia-500/25 border border-fuchsia-500/40 text-[11px] font-bold text-fuchsia-300 transition mb-1">
+        ← Back to Predicted Sequence
+      </button>
+    ` + matched.phases.map((p, idx) => `
+      <div class="p-2.5 rounded-xl bg-pubg-dark/80 border border-fuchsia-500/30 space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-mono font-bold text-fuchsia-300">P${p.phase} • Grid ${p.grid}</span>
+          <span class="text-[10px] font-mono text-slate-300">${idx === 0 ? `HIST P1 (Δ ${matched.p1DistMeters}m)` : `${p.shiftRatio}% Pull`}</span>
+        </div>
+        <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
+          <span>Radius: <strong class="text-slate-200">${p.radiusMeters}m</strong></span>
+          <span>${idx === 0 ? 'Match Start' : `${p.shiftMeters}m ${p.bearing.dir}`}</span>
+        </div>
+      </div>
+    `).join('');
+    return;
+  }
+
+  document.getElementById('rightPanelTitle').textContent = 'Predicted Zone Sequence';
+  document.getElementById('rightPanelSubtitle').textContent = res?.matchSummary
+    ? `P1-matched from ${res.matchSummary.closeCount} close / ${stats.selectedCount} real matches`
+    : 'Projected from selected real matches';
 
   const activeRank = state.prediction.selectedBranch || 1;
   const branch = res.topPaths.find((b) => b.rank === activeRank) || res.topPaths[0];

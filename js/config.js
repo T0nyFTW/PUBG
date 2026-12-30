@@ -201,6 +201,7 @@ const state = {
     showPaths: true,
     showHeat: true,
     selectedBranch: 0,       // 0 = all Top 3, 1/2/3 = solo scenario
+    selectedMatchId: null,   // highlighted historical P1 match ID
     isAnimating: false,
     animStartTs: 0,
     animProgress: 1,
