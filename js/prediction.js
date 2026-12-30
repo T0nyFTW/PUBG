@@ -997,16 +997,67 @@ async function importMatchesByUuidList() {
   }
 }
 
+/**
+ * Extracts normalized per-match phase transitions and shrink ratios from a stored match record.
+ */
+function buildMatchTrajectory(rec) {
+  if (!rec || !Array.isArray(rec.phases) || rec.phases.length < 2) return null;
+  const sorted = rec.phases
+    .filter((p) => p && Number.isFinite(p.phase) && Number.isFinite(p.nx) && Number.isFinite(p.ny) && Number.isFinite(p.nr))
+    .slice()
+    .sort((a, b) => a.phase - b.phase);
+  if (sorted.length < 2 || sorted[0].phase !== 1) return null;
+
+  const byPhase = new Map();
+  sorted.forEach((p) => byPhase.set(p.phase, p));
+  const p1 = byPhase.get(1);
+  if (!p1) return null;
+
+  const steps = {};
+  let maxPhase = 1;
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = sorted[i - 1];
+    const cur = sorted[i];
+    if (cur.phase <= prev.phase) continue;
+    const dx = cur.nx - prev.nx;
+    const dy = cur.ny - prev.ny;
+    const dist = Math.hypot(dx, dy);
+    const maxShift = Math.max(0.0001, prev.nr - cur.nr);
+    const ratio = clamp(dist / maxShift, 0, 1);
+    const shrinkRatio = clamp(cur.nr / Math.max(0.0001, prev.nr), 0.25, 0.85);
+    steps[cur.phase] = {
+      phase: cur.phase,
+      prevPhase: prev.phase,
+      fromX: prev.nx,
+      fromY: prev.ny,
+      toX: cur.nx,
+      toY: cur.ny,
+      toR: cur.nr,
+      ux: dist > 0.0001 ? dx / dist : 0,
+      uy: dist > 0.0001 ? dy / dist : 0,
+      ratio,
+      shrinkRatio
+    };
+    maxPhase = cur.phase;
+  }
+  if (!Object.keys(steps).length) return null;
+  return { id: rec.id, p1, byPhase, steps, maxPhase };
+}
+
 function computeMapModelStats(mapKey) {
   const allReal = (state.zoneHistoryDB[mapKey] || []).filter((r) => r.source !== 'seed');
   const selected = allReal.filter((r) => r.enabled !== false);
   const pullByPhase = {};
   const dirVectors = [];
+  const trajectories = [];
   let totalPullSum = 0;
   let totalShifts = 0;
   let hardShifts = 0;
 
   selected.forEach((rec) => {
+    const traj = buildMatchTrajectory(rec);
+    if (traj) trajectories.push(traj);
+
     for (let i = 1; i < rec.phases.length; i++) {
       const prev = rec.phases[i - 1];
       const cur = rec.phases[i];
@@ -1046,7 +1097,8 @@ function computeMapModelStats(mapKey) {
     avgPullPct: avgPullRatio !== null ? Math.round(avgPullRatio * 100) : null,
     hardShiftPct: totalShifts ? Math.round((hardShifts / totalShifts) * 100) : null,
     pullByPhase,
-    dirVectors
+    dirVectors,
+    trajectories
   };
 }
 
@@ -1169,10 +1221,223 @@ function updatePredictFooter() {
     const grid = getGridSquare(p1.nx, p1.ny, info);
     const radM = Math.round((p1.nr * info.sizeCm) / 100);
     footer.textContent = `P1 @ Grid ${grid} (R=${radM}m) • Drag P1 center dot to fine-tune`;
-    hint.textContent = state.prediction.results
-      ? `Projected from ${state.prediction.results.modelStats.selectedCount} real ${info.name} match(es)`
-      : `P1 placed @ Grid ${grid} — Click "Analyze Zones"`;
+    if (state.prediction.results) {
+      const mInfo = state.prediction.results.matchSummary;
+      const total = state.prediction.results.modelStats.selectedCount;
+      hint.textContent = mInfo
+        ? `Matched ${mInfo.closeCount} close P1 / ${total} ${info.name} matches (nearest P1: ${mInfo.nearestMeters}m)`
+        : `Projected from ${total} real ${info.name} match(es)`;
+    } else {
+      hint.textContent = `P1 placed @ Grid ${grid} — Click "Analyze Zones"`;
+    }
   }
+}
+
+/**
+ * Scores every historical match against the placed P1 circle using an adaptive Gaussian kernel.
+ */
+function scoreP1Similarity(trajectories, p1, mapInfo) {
+  const closeThreshold = Math.max(0.09, p1.nr * 0.45);
+  const scored = trajectories.map((traj) => {
+    const d1 = Math.hypot(traj.p1.nx - p1.nx, traj.p1.ny - p1.ny);
+    const dr = Math.abs(traj.p1.nr - p1.nr);
+    return { traj, d1, dr };
+  });
+
+  const sortedD = scored.map((s) => s.d1).sort((a, b) => a - b);
+  const closeCount = sortedD.filter((d) => d <= closeThreshold).length;
+  const nearestD = sortedD[0] ?? 0;
+
+  let sigma;
+  if (closeCount >= 12) {
+    const kth = sortedD[Math.min(sortedD.length - 1, Math.max(11, Math.floor(closeCount * 0.35)))];
+    sigma = clamp(kth, 0.045, 0.095);
+  } else if (sortedD.length >= 10) {
+    const idx = Math.min(sortedD.length - 1, Math.max(4, Math.floor(sortedD.length * 0.18)));
+    sigma = clamp(sortedD[idx], 0.075, 0.18);
+  } else {
+    const med = sortedD[Math.floor(sortedD.length / 2)] || 0.15;
+    sigma = clamp(med * 0.85, 0.10, 0.25);
+  }
+
+  const rSigma = Math.max(0.03, p1.nr * 0.38);
+  const weighted = scored.map((s) => {
+    const spatialW = Math.exp(-0.5 * (s.d1 / sigma) ** 2);
+    const radiusW = Math.exp(-0.5 * (s.dr / rSigma) ** 2);
+    const weight = spatialW * (0.75 + 0.25 * radiusW) + 1e-6;
+    return { ...s, weight };
+  }).sort((a, b) => b.weight - a.weight);
+
+  return {
+    weighted,
+    closeCount,
+    sigma,
+    nearestMeters: Math.round((nearestD * mapInfo.sizeCm) / 100)
+  };
+}
+
+/**
+ * Replays a historical match's phase-by-phase shifts anchored at the placed P1 circle,
+ * blending in the real map endpoint when the historical P1 placement is close.
+ */
+function projectMatchOntoPlacedP1(scoredMatch, p1, maxDepth, model) {
+  const { traj, d1, weight } = scoredMatch;
+  const anchorAlpha = 0.45 * Math.exp(-0.5 * (d1 / 0.085) ** 2);
+
+  const phases = {};
+  let cur = { nx: p1.nx, ny: p1.ny, nr: p1.nr };
+  let totalRatio = 0;
+  let ratioCount = 0;
+
+  for (let p = 2; p <= maxDepth; p++) {
+    const step = traj.steps[p];
+    const histEntry = model.pullByPhase[p];
+    const shrink = step ? step.shrinkRatio : (PHASE_SHRINK_RATIOS[p] || 0.5);
+    const nextR = cur.nr * shrink;
+    const maxShift = Math.max(0.0002, cur.nr - nextR);
+
+    let stepUx = 0;
+    let stepUy = 0;
+    let pullRatio = histEntry && histEntry.w > 0 ? histEntry.sum / histEntry.w : (model.avgPullRatio || 0.5);
+
+    if (step) {
+      stepUx = step.ux;
+      stepUy = step.uy;
+      pullRatio = step.ratio;
+    } else if (traj.steps[traj.maxPhase]) {
+      const lastStep = traj.steps[traj.maxPhase];
+      stepUx = lastStep.ux;
+      stepUy = lastStep.uy;
+      pullRatio = clamp(lastStep.ratio * 0.85, 0.08, 0.9);
+    }
+
+    const dist = maxShift * clamp(pullRatio, 0, 1);
+    let nx = cur.nx + stepUx * dist;
+    let ny = cur.ny + stepUy * dist;
+
+    const realPhase = traj.byPhase.get(p);
+    if (realPhase && anchorAlpha > 0.02) {
+      nx = nx * (1 - anchorAlpha) + realPhase.nx * anchorAlpha;
+      ny = ny * (1 - anchorAlpha) + realPhase.ny * anchorAlpha;
+    }
+
+    const dFromPrev = Math.hypot(nx - cur.nx, ny - cur.ny);
+    if (dFromPrev > maxShift) {
+      nx = cur.nx + ((nx - cur.nx) / dFromPrev) * maxShift;
+      ny = cur.ny + ((ny - cur.ny) / dFromPrev) * maxShift;
+    }
+
+    const actualRatio = clamp(Math.hypot(nx - cur.nx, ny - cur.ny) / maxShift, 0, 1);
+    totalRatio += actualRatio;
+    ratioCount++;
+
+    phases[p] = { nx, ny, nr: nextR, ratio: actualRatio };
+    cur = { nx, ny, nr: nextR };
+  }
+
+  const p2 = phases[2] || cur;
+  const end = phases[maxDepth] || cur;
+  return {
+    id: traj.id,
+    d1,
+    weight,
+    avgRatio: ratioCount ? totalRatio / ratioCount : 0.5,
+    phases,
+    featX: p2.nx * 0.35 + end.nx * 0.65,
+    featY: p2.ny * 0.35 + end.ny * 0.65,
+    endX: end.nx,
+    endY: end.ny
+  };
+}
+
+/**
+ * Clusters projected match trajectories via deterministic weighted K-Means++ into up to 3 scenarios.
+ */
+function clusterProjectedTrajectories(projected, maxClusters = 3) {
+  if (!projected.length) return [];
+  const k = Math.min(maxClusters, projected.length);
+
+  const centroids = [{ x: projected[0].featX, y: projected[0].featY }];
+  while (centroids.length < k) {
+    let bestItem = null;
+    let bestScore = -1;
+    for (let i = 0; i < projected.length; i++) {
+      const m = projected[i];
+      let minDist2 = Infinity;
+      for (let c = 0; c < centroids.length; c++) {
+        const d2 = (m.featX - centroids[c].x) ** 2 + (m.featY - centroids[c].y) ** 2;
+        if (d2 < minDist2) minDist2 = d2;
+      }
+      const score = minDist2 * m.weight;
+      if (score > bestScore) {
+        bestScore = score;
+        bestItem = m;
+      }
+    }
+    if (!bestItem || bestScore <= 1e-9) break;
+    centroids.push({ x: bestItem.featX, y: bestItem.featY });
+  }
+
+  const assignments = new Array(projected.length).fill(0);
+  for (let iter = 0; iter < 15; iter++) {
+    let changed = false;
+    for (let i = 0; i < projected.length; i++) {
+      const m = projected[i];
+      let bestC = 0;
+      let bestD2 = Infinity;
+      for (let c = 0; c < centroids.length; c++) {
+        const d2 = (m.featX - centroids[c].x) ** 2 + (m.featY - centroids[c].y) ** 2;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestC = c;
+        }
+      }
+      if (assignments[i] !== bestC) {
+        assignments[i] = bestC;
+        changed = true;
+      }
+    }
+
+    const sums = centroids.map(() => ({ w: 0, x: 0, y: 0 }));
+    for (let i = 0; i < projected.length; i++) {
+      const c = assignments[i];
+      sums[c].w += projected[i].weight;
+      sums[c].x += projected[i].featX * projected[i].weight;
+      sums[c].y += projected[i].featY * projected[i].weight;
+    }
+    for (let c = 0; c < centroids.length; c++) {
+      if (sums[c].w > 0) {
+        centroids[c].x = sums[c].x / sums[c].w;
+        centroids[c].y = sums[c].y / sums[c].w;
+      }
+    }
+    if (!changed) break;
+  }
+
+  const rawClusters = centroids.map(() => ({ items: [], totalW: 0 }));
+  for (let i = 0; i < projected.length; i++) {
+    const c = assignments[i];
+    rawClusters[c].items.push(projected[i]);
+    rawClusters[c].totalW += projected[i].weight;
+  }
+
+  const nonEmpty = rawClusters.filter((c) => c.items.length > 0).sort((a, b) => b.totalW - a.totalW);
+  const merged = [];
+  nonEmpty.forEach((cl) => {
+    const avgEndX = cl.items.reduce((s, m) => s + m.endX * m.weight, 0) / cl.totalW;
+    const avgEndY = cl.items.reduce((s, m) => s + m.endY * m.weight, 0) / cl.totalW;
+    const existing = merged.find((target) => Math.hypot(target.endX - avgEndX, target.endY - avgEndY) < 0.035);
+    if (existing) {
+      existing.items.push(...cl.items);
+      existing.totalW += cl.totalW;
+      existing.endX = existing.items.reduce((s, m) => s + m.endX * m.weight, 0) / existing.totalW;
+      existing.endY = existing.items.reduce((s, m) => s + m.endY * m.weight, 0) / existing.totalW;
+    } else {
+      merged.push({ items: [...cl.items], totalW: cl.totalW, endX: avgEndX, endY: avgEndY });
+    }
+  });
+
+  return merged.sort((a, b) => b.totalW - a.totalW);
 }
 
 function runZonePrediction() {
@@ -1192,7 +1457,7 @@ function runZonePrediction() {
   const model = computeMapModelStats(mapKey);
 
   // Strict real-data guard: refuse to hallucinate when 0 real matches are selected
-  if (model.selectedCount === 0 || model.dirVectors.length === 0 || model.avgPullRatio === null) {
+  if (model.selectedCount === 0 || model.trajectories.length === 0 || model.avgPullRatio === null) {
     state.prediction.results = null;
     renderPredictionResultsCard();
     renderPredictionRightPanel();
@@ -1203,55 +1468,13 @@ function runZonePrediction() {
   }
 
   const maxDepth = state.prediction.maxDepth;
+  const sim = scoreP1Similarity(model.trajectories, p1, mapInfo);
+  const projected = sim.weighted.map((s) => projectMatchOntoPlacedP1(s, p1, maxDepth, model));
+  const clusters = clusterProjectedTrajectories(projected, 3);
+  const totalClusterW = clusters.reduce((acc, c) => acc + c.totalW, 0) || 1;
+  const branchPalette = ['#10B981', '#F2A900', '#38BDF8'];
 
-  // Compute empirical spatial drift vector strictly from selected real matches near P1
-  let sumUx = 0, sumUy = 0, totalW = 0;
-  const weightedVectors = model.dirVectors.map((v) => {
-    const d = Math.hypot(v.fromX - p1.nx, v.fromY - p1.ny);
-    const proxW = v.weight / (0.06 + d * 4.0);
-    sumUx += v.ux * proxW;
-    sumUy += v.uy * proxW;
-    totalW += proxW;
-    return { ...v, proxW };
-  });
-
-  const baseAngle = (sumUx !== 0 || sumUy !== 0)
-    ? Math.atan2(sumUy, sumUx)
-    : Math.atan2(model.dirVectors[0].uy, model.dirVectors[0].ux);
-
-  // Group real historical shift vectors into empirical shift regimes
-  const buckets = [
-    { key: 'primary', title: 'Primary Real Pull', color: '#10B981', w: 0, sumUx: 0, sumUy: 0, sumRatio: 0, byPhase: {} },
-    { key: 'hard', title: 'Hard / Edge Shift', color: '#F2A900', w: 0, sumUx: 0, sumUy: 0, sumRatio: 0, byPhase: {} },
-    { key: 'hold', title: 'Center / Counter Hold', color: '#38BDF8', w: 0, sumUx: 0, sumUy: 0, sumRatio: 0, byPhase: {} }
-  ];
-
-  weightedVectors.forEach((v) => {
-    const ang = Math.atan2(v.uy, v.ux);
-    const diff = Math.atan2(Math.sin(ang - baseAngle), Math.cos(ang - baseAngle));
-    let b;
-    if (v.ratio > 0.70 || (Math.abs(diff) > Math.PI / 3 && v.ratio > 0.40)) {
-      b = buckets[1];
-    } else if (v.ratio <= 0.38 || Math.abs(diff) > (2 * Math.PI) / 3) {
-      b = buckets[2];
-    } else {
-      b = buckets[0];
-    }
-    b.w += v.proxW;
-    b.sumUx += v.ux * v.proxW;
-    b.sumUy += v.uy * v.proxW;
-    b.sumRatio += v.ratio * v.proxW;
-    if (!b.byPhase[v.phase]) b.byPhase[v.phase] = { w: 0, sumUx: 0, sumUy: 0, sumRatio: 0 };
-    b.byPhase[v.phase].w += v.proxW;
-    b.byPhase[v.phase].sumUx += v.ux * v.proxW;
-    b.byPhase[v.phase].sumUy += v.uy * v.proxW;
-    b.byPhase[v.phase].sumRatio += v.ratio * v.proxW;
-  });
-
-  const activeBuckets = buckets.filter((b) => b.w > 0).sort((a, b) => b.w - a.w);
-  const totalBucketW = activeBuckets.reduce((acc, b) => acc + b.w, 0) || 1;
-
-  const buildBranchFromBucket = (bucket, rank, prob) => {
+  const buildBranchFromCluster = (cluster, rank, prob) => {
     const phases = [{
       phase: 1,
       nx: p1.nx,
@@ -1265,33 +1488,24 @@ function runZonePrediction() {
     }];
 
     let cur = { nx: p1.nx, ny: p1.ny, nr: p1.nr };
-    const bucketAngle = (bucket.sumUx !== 0 || bucket.sumUy !== 0)
-      ? Math.atan2(bucket.sumUy, bucket.sumUx)
-      : baseAngle;
-    const bucketAvgRatio = bucket.sumRatio / bucket.w;
-    const pullScale = clamp(bucketAvgRatio / Math.max(0.05, model.avgPullRatio), 0.35, 1.55);
-
     for (let p = 2; p <= maxDepth; p++) {
-      const nextR = cur.nr * (PHASE_SHRINK_RATIOS[p] || 0.5);
-      const maxShift = Math.max(0.0004, cur.nr - nextR);
-      const phaseBucket = bucket.byPhase[p];
-      const histEntry = model.pullByPhase[p];
+      let sumX = 0;
+      let sumY = 0;
+      let sumR = 0;
+      let wSum = 0;
+      cluster.items.forEach((m) => {
+        const ph = m.phases[p];
+        if (!ph) return;
+        sumX += ph.nx * m.weight;
+        sumY += ph.ny * m.weight;
+        sumR += ph.nr * m.weight;
+        wSum += m.weight;
+      });
 
-      let pullRatio;
-      let stepAngle = bucketAngle;
-      if (phaseBucket && phaseBucket.w > 0) {
-        pullRatio = clamp(phaseBucket.sumRatio / phaseBucket.w, 0.05, 0.95);
-        if (phaseBucket.sumUx !== 0 || phaseBucket.sumUy !== 0) {
-          stepAngle = Math.atan2(phaseBucket.sumUy, phaseBucket.sumUx);
-        }
-      } else {
-        const basePhasePull = histEntry && histEntry.w > 0 ? (histEntry.sum / histEntry.w) : model.avgPullRatio;
-        pullRatio = clamp(basePhasePull * pullScale, 0.05, 0.95);
-      }
-
-      const dist = maxShift * pullRatio;
-      let nx = cur.nx + Math.cos(stepAngle) * dist;
-      let ny = cur.ny + Math.sin(stepAngle) * dist;
+      const nextR = wSum > 0 ? (sumR / wSum) : cur.nr * (PHASE_SHRINK_RATIOS[p] || 0.5);
+      const maxShift = Math.max(0.0002, cur.nr - nextR);
+      let nx = wSum > 0 ? (sumX / wSum) : cur.nx;
+      let ny = wSum > 0 ? (sumY / wSum) : cur.ny;
 
       // Guarantee circle stays strictly inside previous phase
       const dFromPrev = Math.hypot(nx - cur.nx, ny - cur.ny);
@@ -1316,47 +1530,80 @@ function runZonePrediction() {
       });
       cur = { nx, ny, nr: nextR };
     }
-    return { rank, title: bucket.title, color: bucket.color, prob, phases };
+
+    const endPh = phases[phases.length - 1];
+    const netDx = endPh.nx - p1.nx;
+    const netDy = endPh.ny - p1.ny;
+    const netDir = Math.hypot(netDx, netDy) > 0.01 ? getCompassBearing(netDx, netDy).dir : 'Center';
+    const avgClusterPull = cluster.items.reduce((s, m) => s + m.avgRatio * m.weight, 0) / (cluster.totalW || 1);
+    const labelPrefix = rank === 1 ? 'Primary Pull' : avgClusterPull > 0.62 ? 'Hard Shift' : 'Alt Shift';
+
+    const topMatchWeight = projected[0]?.weight || 1;
+    const activeMatchCount = Math.max(
+      1,
+      cluster.items.filter((m) => m.weight >= topMatchWeight * 0.05).length
+    );
+
+    return {
+      rank,
+      title: `${labelPrefix} • ${netDir}`,
+      color: branchPalette[rank - 1] || '#94A3B8',
+      prob,
+      matchCount: activeMatchCount,
+      phases
+    };
   };
 
-  // Assign integer probabilities summing to 100% strictly from empirical weights
+  // Assign integer probabilities summing to 100% strictly from cluster similarity weights
   let remainingPct = 100;
-  const topPaths = activeBuckets.map((bucket, idx) => {
-    const pct = idx === activeBuckets.length - 1
+  const topPaths = clusters.map((cluster, idx) => {
+    const pct = idx === clusters.length - 1
       ? Math.max(1, remainingPct)
-      : Math.max(1, Math.round((bucket.w / totalBucketW) * 100));
+      : Math.max(1, Math.round((cluster.totalW / totalClusterW) * 100));
     remainingPct -= pct;
-    return buildBranchFromBucket(bucket, idx + 1, pct);
+    return buildBranchFromCluster(cluster, idx + 1, pct);
   });
 
-  // Build empirical P2 candidate cloud from actual observed P2 shift vectors
-  const cloudCircles = [];
-  const hotspots = [];
-  const p2R = p1.nr * PHASE_SHRINK_RATIOS[2];
-  const maxP2Shift = Math.max(0.0005, p1.nr - p2R);
-  const realP2Vectors = model.dirVectors.filter((v) => v.phase === 2);
-  const cloudSource = realP2Vectors.length ? realP2Vectors : model.dirVectors;
+  // Build empirical P2 candidate cloud from top P1-matched real matches (sorted by similarity)
+  const cloudCircles = projected.slice(0, 18).map((m) => ({
+    phase: 2,
+    nx: m.phases[2]?.nx ?? p1.nx,
+    ny: m.phases[2]?.ny ?? p1.ny,
+    nr: m.phases[2]?.nr ?? (p1.nr * PHASE_SHRINK_RATIOS[2])
+  }));
 
-  cloudSource.slice(0, 12).forEach((v) => {
-    const dist = maxP2Shift * clamp(v.ratio, 0.05, 0.95);
-    cloudCircles.push({
-      phase: 2,
-      nx: p1.nx + v.ux * dist,
-      ny: p1.ny + v.uy * dist,
-      nr: p2R
-    });
+  // Build spatial density hotspots from projected endgame centers of P1-similar matches
+  const cellMap = new Map();
+  const gridRes = 40;
+  projected.slice(0, Math.min(projected.length, 150)).forEach((m) => {
+    const gx = clamp(Math.floor(m.endX * gridRes), 0, gridRes - 1);
+    const gy = clamp(Math.floor(m.endY * gridRes), 0, gridRes - 1);
+    const key = `${gx},${gy}`;
+    const entry = cellMap.get(key) || { w: 0, sx: 0, sy: 0 };
+    entry.w += m.weight;
+    entry.sx += m.endX * m.weight;
+    entry.sy += m.endY * m.weight;
+    cellMap.set(key, entry);
   });
-
-  topPaths.forEach((branch) => {
-    const end = branch.phases[branch.phases.length - 1];
-    hotspots.push({ nx: end.nx, ny: end.ny, weight: branch.prob / 100, color: branch.color });
-  });
+  const sortedCells = [...cellMap.values()].sort((a, b) => b.w - a.w).slice(0, 18);
+  const maxCellW = sortedCells[0]?.w || 1;
+  const hotspots = sortedCells.map((c) => ({
+    nx: c.sx / c.w,
+    ny: c.sy / c.w,
+    weight: clamp(c.w / maxCellW, 0.1, 1),
+    color: topPaths[0]?.color || '#F43F5E'
+  }));
 
   state.prediction.results = {
     cloudCircles,
     topPaths,
     hotspots,
     modelStats: model,
+    matchSummary: {
+      closeCount: sim.closeCount,
+      nearestMeters: sim.nearestMeters,
+      sigmaMeters: Math.round((sim.sigma * mapInfo.sizeCm) / 100)
+    },
     maxDepth
   };
   state.prediction.selectedBranch = 0;
@@ -1388,7 +1635,10 @@ function renderPredictionResultsCard() {
   card.classList.remove('hidden');
 
   const n = res.modelStats.selectedCount;
-  document.getElementById('predConfidenceBadge').textContent = `${n} real match${n === 1 ? '' : 'es'}`;
+  const closeN = res.matchSummary?.closeCount ?? 0;
+  document.getElementById('predConfidenceBadge').textContent = closeN
+    ? `${closeN} close / ${n} matches`
+    : `${n} real match${n === 1 ? '' : 'es'}`;
 
   const selected = state.prediction.selectedBranch || 0;
   const listEl = document.getElementById('predictionBranchesList');
@@ -1413,7 +1663,7 @@ function renderPredictionResultsCard() {
         </div>
         <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
           <span>P2: <strong class="text-slate-200">${p2.grid}</strong> (${p2.shiftMeters}m ${p2.bearing.dir})</span>
-          <span>End P${last.phase}: <strong class="text-pubg-amber">${last.grid}</strong></span>
+          <span>End P${last.phase}: <strong class="text-pubg-amber">${last.grid}</strong> • ${branch.matchCount ?? 0}m</span>
         </div>
         <div class="w-full h-1 rounded-full bg-pubg-panel overflow-hidden">
           <div class="h-full rounded-full" style="width:${branch.prob}%; background:${branch.color}"></div>
@@ -1423,8 +1673,9 @@ function renderPredictionResultsCard() {
   }).join('');
 
   const primaryEnd = res.topPaths[0]?.phases[res.topPaths[0].phases.length - 1];
+  const nearestText = res.matchSummary ? ` • Nearest P1: ${res.matchSummary.nearestMeters}m` : '';
   document.getElementById('predictionHotspotSummary').innerHTML =
-    `Top Endgame Anchor: <strong class="text-emerald-400">Grid ${primaryEnd?.grid || '--'}</strong> • Click a scenario to isolate`;
+    `Top Endgame Anchor: <strong class="text-emerald-400">Grid ${primaryEnd?.grid || '--'}</strong>${nearestText} • Click scenario to isolate`;
 }
 
 function renderPredictionRightPanel() {
@@ -1432,7 +1683,9 @@ function renderPredictionRightPanel() {
   const res = state.prediction.results;
   const stats = computeMapModelStats(state.prediction.mapKey);
   document.getElementById('rightPanelTitle').textContent = 'Predicted Zone Sequence';
-  document.getElementById('rightPanelSubtitle').textContent = 'Projected from selected real matches';
+  document.getElementById('rightPanelSubtitle').textContent = res?.matchSummary
+    ? `P1-matched from ${res.matchSummary.closeCount} close / ${stats.selectedCount} real matches`
+    : 'Projected from selected real matches';
 
   if (!res) {
     document.getElementById('phaseCountBadge').textContent = stats.selectedCount ? 'Ready' : 'No Real Data';
